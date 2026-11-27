@@ -1,116 +1,121 @@
-# Pixel & Code-Driven Motion Video Workflow (像素风与代码数学动画视频生产引擎)
+# Pixel & Code-Driven Cinema Video Engine (AI 纯代码电影级视频生产引擎 · V1→V6)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Engine: Canvas 2D / WebGL](https://img.shields.io/badge/Engine-Canvas%202D%20%2F%20WebGL-emerald)](templates/storyboard-engine/)
-[![Timing: 100% Deterministic](https://img.shields.io/badge/Timing-100%25%20Deterministic-purple)](docs/GROK_CODE_VIDEO_HANDOVER.md)
-[![Workflow: Storyboard + JianYing](https://img.shields.io/badge/Pipeline-Storyboard%20%2B%20JianYing%20Pro-coral)](docs/STORYBOARD_TUTORIAL.md)
+[![Engine: Native 60fps Canvas + Metal](https://img.shields.io/badge/Engine-Native%2060fps%20Canvas%20%2B%20Metal-emerald)](docs/V4_TO_V6_CINEMA_ARCHITECTURE.md)
+[![Audio: 48kHz Studio Reverb & Foley](https://img.shields.io/badge/Audio-48kHz%20Acoustic%20%2B%20Foley-gold)](docs/V4_TO_V6_CINEMA_ARCHITECTURE.md)
+[![Workflow: Clean Feed + JianYing Pro](https://img.shields.io/badge/Pipeline-Clean%20Feed%20%2B%20JianYing%20Pro-coral)](docs/STORYBOARD_TUTORIAL.md)
 
-> **拒绝神经模型抽卡的漂移与算力消耗，用代码逻辑与数学确定性渲染工业级短视频母版。**  
-> 本仓库完整沉淀了 **AI 纯代码驱动动画视频（Code-driven Motion Video）** 与 **像素财经/暗黑哲学风格** 的全套架构规范、动效数学模型、故事板分镜母版、实战案例与无头导出管线。
+> **告别 AI 视频的“四角 HUD 人机味”与随机抽卡漂移——用数学确定性、物理表面材质、AE 急推运动模糊与 48kHz 室内乐拟音，直接用代码编译原生 60fps 电影级知识大片。**
+
+<p align="center">
+  <img src="showcases/49-snowboard-edge-catch-physics/cover_16x9_v2_pro.jpg" alt="真 3D 透视雪坡物理网感封面" width="100%" />
+</p>
 
 ---
 
-## 🌟 核心理念：为什么选择代码动画？
+## 🔥 V4 → V5 → V6 重大升级亮点（2026.11 更新）
 
-| 维度 | 传统神经扩散视频 (Sora / Kling / Runway) | **代码驱动数学动画 (Code-driven Motion Video)** |
-| :--- | :--- | :--- |
-| **可控性** | 随机抽卡，文字乱码，前后镜头主体变形漂移 | **100% 绝对数学可控**：每一帧均为时间变量 $t$ 的纯函数 |
-| **分辨率与清晰度** | 神经重绘模糊、边缘伪影 | **原生 1080×1920 竖屏超清**，排版如矢量般锋利，质感如 C4D |
-| **二次修改成本** | 改一个字需重新耗费几十美金重新抽卡 | **毫秒级重编**：只需修改几行 CSS / JS 参数，一键全片热重载 |
-| **综合单片成本** | ¥20 ~ ¥60 / 条，受算力与显卡吞吐严重掣肘 | **≈ ¥0.10 / 条**（接近纯电力与本地无头浏览器渲染成本） |
-| **剪辑后处理** | 画面与字幕杂糅，无法拆轨 | **Clean Feed 纯净母版标准**，剪映 Pro 独立文本/音轨精准装配 |
+详见完整架构演进手册：[**`docs/V4_TO_V6_CINEMA_ARCHITECTURE.md`**](docs/V4_TO_V6_CINEMA_ARCHITECTURE.md)
+
+1. **V4 AE Cinema 电影质感引擎（原生 60fps · 0% 人机 HUD）**
+   - 彻底清除四角时码、假进度条、无意义英文与网格杂音；
+   - 预烘焙 4 种真实物理材质贴图（博物馆暖白档案纸 / 暗翡翠麻将绒面 / 粗粝玄武岩 / 阿尔卑斯压雪面），FFmpeg 后置 35mm 细微暗颗粒；
+   - **AE Speed-Graph 急推急刹**（`cubic-bezier(0.84, 0, 0.16, 1)`）+ **欠阻尼弹簧物理** + **180° 快门 6× 子帧时间运动模糊**；
+   - Apple Silicon **6 并发 Metal 加速渲染（~85–95 fps）**，3 分钟 11,658 帧原生 60fps 成片 2 分钟出片；
+   - **48kHz 录音室声学母带**：毛毡立式钢琴（Felt Piano）+ 拉弦大提琴 + 早期反射混响 + 自动人声侧链闪避 + **0.55s 戏剧真空静默**。
+2. **V5 巫师财经级高能快剪引擎（2.2s/镜）**
+   - 将 38s/3 镜的慢开场压缩重构为 **26.5s/12 镜暴击节奏**：`0.04s` 冷启动刀锋撕裂、`0.28s` 真空断音 → 交响定音鼓章节重锤、`0.70s` 单反机械快门 4 连拍蒙太奇 + **136 BPM 维瓦尔第《冬》式跳弓弦乐**。
+3. **`#Vibe知识大赏` 反同质化物理引擎 + 真 3D 数学曲面封面**
+   - 单一视觉母题连续变形推演（如单板滑雪卡刃力矩 $\tau = F \cdot h$ 与理想走刃方程 $R = R_{\text{sc}} \cdot \cos\theta$），搭配钢刃切雪与卡刃铲雪物理拟音；
+   - 彻底废除“圆角卡片框 + 胶囊标签”人机封面，采用 **全出血真 3D 透视地形网格 + 极致 8 字大标题**（原生输出 9:16 竖版 & 16:9 横版双 Retina 封面）。
+4. **V6 混合电影引擎蓝图（Google Flow 实拍 × 60fps 代码 AE）**
+   - 30% Google Flow（Veo）实拍电影空镜（SHA-256 增量缓存）+ 70% 代码 AE 逻辑推演与透明通道 AR 矢量叠层，经统一 LUT 调色装配为 **剪映 Pro 真 7 轨无损工程**。
+
+---
+
+## 🖼️ V4 / V5 实拍渲染静帧画廊（100% 纯代码渲染）
+
+| V4 暖白实体纸纹 + 12 刷毛粗炭笔划除 | V4 王家卫暗翡翠玉牌 + 6× 快门运动模糊 |
+| :---: | :---: |
+| ![假攻略档案纸](showcases/47-high-cognition-low-income-v4/shots/B04.jpg) | ![点炮运动模糊](showcases/47-high-cognition-low-income-v4/shots/B11_dianpao.jpg) |
+| **V5 巫师财经级定音鼓章节大卡** | **V5 三连断头台 + 玄武岩砸穿全场** |
+| ![巫师财经章节卡](showcases/48-v5-fast-cut-scissors/shots/C03_chapter_slam.jpg) | ![纹丝不动玄武岩](showcases/48-v5-fast-cut-scissors/shots/C08_rock_slam.jpg) |
+| **单板滑雪卡刃力学推演（$\tau = F \cdot h$）** | **走刃刻滑方程实时模拟器（$R = R_{\text{sc}}\cos\theta$）** |
+| ![卡刃力学推演](showcases/49-snowboard-edge-catch-physics/shots/03_torque_flip.jpg) | ![走刃刻滑模拟](showcases/49-snowboard-edge-catch-physics/shots/04_carve_60deg.jpg) |
+
+---
+
+## 🏗️ V6 融合架构拓扑（Google Flow × Code AE × JianYing Pro）
+
+```mermaid
+flowchart LR
+    S["统一剧本清单 episode.json"] --> P1["Google Flow 实拍空镜 (30%)"]
+    S --> P2["60fps 代码 AE 物理/数据引擎 (70%)"]
+    S --> P3["48kHz 声学配乐 + 物理 Foley"]
+
+    P1 --> C1["SHA-256 增量缓存 · 绝不重复烧额度"]
+    P2 --> C2["纯代码推演 + 透明 AR 冻帧蓝图层"]
+    P3 --> C3["自动侧链闪避 · -14 LUFS 母带"]
+
+    C1 --> M["统一 Lookbook LUT + 35mm 颗粒"]
+    C2 --> M
+    M --> JY["剪映 Pro 多轨无损草稿 (Clean Feed + 独立双色字幕)"]
+    C3 --> JY
+```
 
 ---
 
 ## 📐 四大底层非谈判契约 (Non-Negotiable Contracts)
 
-本工作流在编写任何 HTML / Canvas / WebGL 视频母版时，严格遵循四大底线法则：
-
-1. **视频母版纯净度契约 (Clean Feed Rule)**：
-   - 严禁在 Canvas 渲染画面底部烧录硬字幕，严禁 `fillText` 污染主画面。
-   - 画面底部 20%（$Y \ge 1536$）设置纯净安全区，预留给短视频平台的点赞/评论与剪映独立字幕轨道。
-2. **纯数学确定性时间驱动契约 (Deterministic Timing)**：
-   - 严禁调用 `Date.now()`、`performance.now()` 或无种子的随机数。
-   - 所有粒子轨迹、摄像机推拉、缓动阻尼全部由绝对时间入参 $t$（单位：秒）精确映射。
-3. **全自包含与零外部依赖契约 (Zero Asset Dependency)**：
-   - 不依赖任何未经打包的第三方外部网络 CDN 或外链图片。
-   - 单文件 HTML 即开即走，无跨域限制，保障工业级批处理稳定性。
-4. **统一暴露引擎接口契约**：
-   ```javascript
-   window.DURATION = 60.0;           // 视频总时长（秒）
-   window.FPS = 30;                  // 目标渲染帧率
-   window.__ready = true;            // 引擎完全初始化就绪标记
-   window.renderFrame = function(t); // 核心渲染函数，传入绝对秒数 t 渲染对应帧画面
-   ```
+1. **视频母版纯净度契约 (Clean Feed Rule)**：代码渲染画面严禁烧录底部硬字幕，严格保留底部安全区（16:9 为 `Y=860..1040`，9:16 为底部 20%）交由剪映 Pro 独立双色字幕轨渲染。
+2. **100% 确定性时间驱动 (Deterministic Timing)**：严禁 `Date.now()` 与无种子随机数，任意时刻 $t$ 均可单帧精准复现与断点重渲。
+3. **强制关键帧视觉质检 (Zero-Blind-Render)**：全量 60fps 渲染前必先执行 `test_shots.mjs` 抽帧肉眼核查，杜绝阴影泄漏、字体缺字与元素越界。
+4. **0 密钥硬编码安全契约**：所有 TTS / API 凭证统一走环境变量（如 `FISH_AUDIO_API_KEY`），严禁写入源码。
 
 ---
 
-## 🎨 四大成熟视觉设计风格资产 (Style Tokens)
-
-```mermaid
-graph TD
-    A[视觉风格矩阵] --> B[暗黑像素财经 Dark Finance]
-    A --> C[黑金食欲流 Dark Gold Gourmet]
-    A --> D[山系暗黑机能 Cyber Mountain]
-    A --> E[黑曜石哲学冷调 Obsidian Philosophy]
-
-    B --> B1[霓虹绿色阶 + 烛台K线 + 波动率矩阵]
-    C --> C1[景泰蓝纯铜锅底 + 流金沸腾粒子 + 高温爆气]
-    D --> D1[钛金卡牌 + 3D雷达扫描 + 痛点警报]
-    E --> E1[黑曜石旋转黑箱 + 数字雨天平 + 神经光纤孤岛]
-```
-
----
-
-## 📁 仓库工程架构
+## 📁 仓库目录结构
 
 ```bash
 pixel-code-video-workflow/
-├── docs/                                # 核心知识沉淀与交接指南
-│   ├── GROK_CODE_VIDEO_HANDOVER.md      # 423行AI纯代码数学动画视频全流程生产体系规范
-│   ├── STORYBOARD_TUTORIAL.md           # 用故事板做Coding视频实战指南（双会话协作SOP）
-│   ├── MEMORY_HANDOVER_GREEK_MYTH.md    # 希腊神话重构系列24集记忆交接与金标母版
-│   └── MEMORY_HANDOVER_HUNT_SERIES.md   # 猎杀系列商业动效生产沉淀
-├── templates/                           # 故事板生产工程母版
-│   └── storyboard-engine/               # HyperFrames 故事板脚手架
-│       ├── hyperframes.json             # 动效引擎时序配置
-│       ├── index.html                   # 全局总装渲染入口
-│       ├── tune.html                    # 关键帧微调与走查台
-│       ├── timeline.json                # 分镜时序拓扑
-│       ├── compositions/                # 镜头组件
-│       └── skill/                       # 内置 Agent 协作技能
-├── showcases/                           # 实战案例工程（代码与镜头）
-│   ├── 01-dark-finance/                 # 暗黑像素财经：钱起源于一种共识
-│   ├── 18-boomerang/                    # 回旋镖：时代代价与代际契约（黑曜石哲学）
-│   └── 26-greek-sisyphus/               # 古希腊神话：西西弗斯多机位蒙太奇母版
-└── scripts/                             # 自动化无头渲染与快照流水线
-    ├── render_full.mjs                  # Puppeteer 批量逐帧高保真无头渲染导出
-    └── take_snapshots.mjs               # 镜头关键帧自动走查与接触表生成
+├── docs/
+│   ├── V4_TO_V6_CINEMA_ARCHITECTURE.md  # 🆕 V4→V5→V6 电影级代码视频架构演进全书
+│   ├── GROK_CODE_VIDEO_HANDOVER.md      # V1-V2 底层数学动画生产体系规范
+│   ├── STORYBOARD_TUTORIAL.md           # 故事板双会话编导 SOP
+│   ├── MEMORY_HANDOVER_GREEK_MYTH_SERIES.md
+│   └── MEMORY_HANDOVER_HUNT_SERIES.md
+├── showcases/
+│   ├── 49-snowboard-edge-catch-physics/ # 🆕 阿尔卑斯单板物理模拟 + 真3D网感双封面 (60fps)
+│   ├── 48-v5-fast-cut-scissors/         # 🆕 V5 巫师财经级 26s/12镜高能快剪样片 (60fps)
+│   ├── 47-high-cognition-low-income-v4/ # 🆕 V4 194s 全片18幕 AE 电影版 (60fps)
+│   ├── 26-greek-sisyphus/               # 古希腊神话：西西弗斯多机位蒙太奇
+│   ├── 18-boomerang/                    # 黑曜石哲学：回旋镖
+│   └── 01-dark-finance/                 # 暗黑像素财经：钱起源于一种共识
+├── templates/storyboard-engine/         # HyperFrames 故事板引擎脚手架
+└── scripts/                             # 通用无头渲染与快照脚本
 ```
 
 ---
 
-## 🚀 快速上手与运行
+## 🚀 快速体验（以 `49-snowboard-edge-catch-physics` 为例）
 
-### 1. 本地实时调试与走查
-进入 `templates/storyboard-engine/` 或任意 showcase 案例：
 ```bash
-# 启动本地开发静态服务器
-npx serve .
-# 打开浏览器访问 http://localhost:3000/tune.html 进行逐帧拖拽微调
-```
+# 1. 配置语音合成密钥（可选，仓库内已内置 timeline.js 可直接预览画面）
+export FISH_AUDIO_API_KEY="your_api_key_here"
 
-### 2. 无头高保真离线渲染成片
-```bash
-# 运行 Puppeteer 无头渲染器导出高质量帧序列并自动合成视频
-node scripts/render_full.mjs --input=showcases/18-boomerang/index.html --fps=30
-```
+# 2. 零依赖抽帧走查（10 秒内验证全部 9 个物理关键帧）
+node showcases/49-snowboard-edge-catch-physics/test_shots.mjs
 
-### 3. 一键挂载剪映 Pro 独立文本轨
-配合配套的 `jianying-draft-export` 技能，一键将代码母版成片、配音与独立双色字幕（香槟金 `#ffd76a`）打包为原生剪映工程，即刻交付商业上线。
+# 3. 渲染 9:16 竖版 + 16:9 横版真 3D 数学曲面封面（2x Retina）
+node showcases/49-snowboard-edge-catch-physics/render_covers_v2.mjs
+
+# 4. 6 并发 Metal 加速渲染原生 60fps 纯净母版并自动装配剪映 Pro 置顶草稿
+node showcases/49-snowboard-edge-catch-physics/render.mjs
+python3 showcases/49-snowboard-edge-catch-physics/export_draft.py
+```
 
 ---
 
 ## 📜 许可证
 
-本项目基于 [MIT](LICENSE) 开源协议，欢迎二次开发、商业视频生产与 Agent 编导赋能！
+本项目基于 [MIT](LICENSE) 开源协议，欢迎 Star、Fork 与用于商业/知识科普视频工业化生产。

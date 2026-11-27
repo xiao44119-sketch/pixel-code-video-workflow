@@ -337,7 +337,7 @@ flowchart LR
 import json, urllib.request
 from pathlib import Path
 
-API_KEY = "sk-fish-4GPT3tSw1c0YN-rxK0jZiHDbpcAHIAAZlndZSbPyEB4"
+API_KEY = "<FISH_AUDIO_API_KEY>"
 VOICE_ID = "db0639bd49fd407e9845829ee044cfa4"
 
 def synthesize_line(text: str, output_path: Path):

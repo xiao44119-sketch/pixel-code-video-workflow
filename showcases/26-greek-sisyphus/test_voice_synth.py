@@ -2,7 +2,7 @@ import urllib.request
 import json
 from pathlib import Path
 
-API_KEY = "sk-fish-4GPT3tSw1c0YN-rxK0jZiHDbpcAHIAAZlndZSbPyEB4"
+API_KEY = os.environ.get("FISH_AUDIO_API_KEY", "")
 VOICE_ID = "db0639bd49fd407e9845829ee044cfa4"
 
 text = "众神最狠的刑罚，从来不是巨石，是永恒的无意义。"

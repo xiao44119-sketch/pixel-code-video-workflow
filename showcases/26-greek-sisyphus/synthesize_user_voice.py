@@ -2,7 +2,7 @@
 import json, time, urllib.request, os, subprocess, re
 from pathlib import Path
 
-API_KEY = "sk-fish-4GPT3tSw1c0YN-rxK0jZiHDbpcAHIAAZlndZSbPyEB4"
+API_KEY = os.environ.get("FISH_AUDIO_API_KEY", "")
 VOICE_ID = "db0639bd49fd407e9845829ee044cfa4"
 WORK_DIR = Path("/Users/mlx/Desktop/IP/code-video-works/26-greek-sisyphus")
 AUDIO_DIR = WORK_DIR / "audio_fish"

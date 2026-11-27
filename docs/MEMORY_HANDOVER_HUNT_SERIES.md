@@ -46,7 +46,7 @@
 
 1. **API 核心凭证与参数**
    - **API 端点**：`https://api.fish.audio/v1/tts`
-   - **API Key**：`sk-fish-4GPT3tSw1c0YN-rxK0jZiHDbpcAHIAAZlndZSbPyEB4`
+   - **API Key**：`<FISH_AUDIO_API_KEY>`
    - **专属 Voice ID**：`db0639bd49fd407e9845829ee044cfa4`（骁清Finn 原声克隆）
    - **锁定模型**：`s2.1-pro-free`
    - **格式与采样率**：MP3 生成（44.1kHz），终混母带统一重采样至 48kHz WAV。

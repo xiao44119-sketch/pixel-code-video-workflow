@@ -7,12 +7,14 @@
 *.flv
 *.mkv
 *.wav
+*.mp3
 *.zip
 *.tar.gz
 *.gz
 *.7z
 
-# Renders & Cache
+# Audio & Renders Cache
+audio_fish/
 renders/
 output/
 tmp/
@@ -20,6 +22,10 @@ tmp/
 .cache/
 .media/
 *.log
+
+# Secrets & Environment
+.env
+.env.*
 
 # Dependencies
 node_modules/

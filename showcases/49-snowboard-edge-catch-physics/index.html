@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>Vibe知识大赏｜为什么你滑雪换刃总卡刃？— 阿尔卑斯物理可视化引擎</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0C1622; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+<script src="./timeline.js"></script>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script>
+// =============================================================================
+// Alpine Snow-Physics Continuous Morphing Engine — 《为什么你滑雪换刃总卡刃？》
+// - 彻底打破「黑底+荧光线」同质化：采用瑞士阿尔卑斯雪场制图美学（深暮雪山蓝 + 实体压雪面纹理 + 冰川青/救援朱红/日照金）
+// - 单一视觉母题连续推演：同一套「单板截面 + 重心模型 + 俯视雪道模型」从 0s 推演到终局
+// - 严格双源核验物理公式：卡刃翻转力矩 τ = F·h | 走刃刻滑方程 R = R_sc · cos(θ) | 滚落线侧滑角 α → 0°
+// - 0% 四角人机 HUD，100% Clean Feed（Y=860..1040 完整留白给剪映独立双色字幕轨）
+// =============================================================================
+const outCv = document.getElementById('out');
+const outCtx = outCv.getContext('2d', { alpha: false });
+const W = 1920, H = 1080, CX = 960, CY = 540;
+
+const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+const ctx = cv.getContext('2d', { alpha: false });
+
+const TL = window.TIMELINE;
+const TOTAL = TL.total_duration;
+const STAGES = TL.stages;
+const CUE = TL.cues;
+const LINES = Object.fromEntries(TL.lines.map(l => [l.id, l]));
+
+const SERIF = '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif';
+const SANS  = '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif';
+const MONO  = '"SF Mono", Menlo, Monaco, monospace';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp  = (a, b, t) => a + (b - a) * clamp(t, 0, 1);
+const sstep = (a, b, x) => { const t = clamp((x - a) / Math.max(1e-5, b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function cubicBezier(p1x, p1y, p2x, p2y, x) {
+  x = clamp(x, 0, 1);
+  let t = x;
+  for (let i = 0; i < 6; i++) {
+    const u = 1 - t;
+    const cx = 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t;
+    const dx = 3 * u * u * p1x + 6 * u * t * (p2x - p1x) + 3 * t * t * (1 - p2x);
+    if (Math.abs(dx) < 1e-5) break;
+    t = clamp(t - (cx - x) / dx, 0, 1);
+  }
+  const u = 1 - t;
+  return 3 * u * u * t * p1y + 3 * u * t * t * p2y + t * t * t;
+}
+const aeWhip    = x => cubicBezier(0.84, 0.0, 0.16, 1.0, x);
+const aeSmooth  = x => cubicBezier(0.22, 1.0, 0.36, 1.0, x);
+const aeExpoOut = x => { x = clamp(x, 0, 1); return x === 1 ? 1 : 1 - Math.pow(2, -10 * x); };
+
+function spring(dt, k = 210, d = 17) {
+  if (dt <= 0) return 0;
+  const w0 = Math.sqrt(k), z = d / (2 * w0);
+  if (z < 1) {
+    const wd = w0 * Math.sqrt(1 - z * z);
+    return 1 - Math.exp(-z * w0 * dt) * (Math.cos(wd * dt) + (z * w0 / wd) * Math.sin(wd * dt));
+  }
+  return 1 - Math.exp(-w0 * dt) * (1 + w0 * dt);
+}
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ── 预烘焙阿尔卑斯物理表面材质（压雪面灯芯绒纹理 + 暮色高山石板底材） ────────────
+function makeTex(s, fn) { const c = document.createElement('canvas'); c.width = c.height = s; fn(c.getContext('2d'), s); return c; }
+
+const ALPINE_SKY_TEX = makeTex(256, (g, s) => {
+  const r = mulberry(17), im = g.createImageData(s, s);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const n = (r() - 0.5) * 10;
+    im.data[i]     = clamp(15 + n, 0, 255);
+    im.data[i + 1] = clamp(26 + n, 0, 255);
+    im.data[i + 2] = clamp(39 + n, 0, 255);
+    im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+});
+
+// 真实压雪车面条雪纹理（细腻冷暖雪粒 + 平行压雪条纹！）
+const SNOW_TEX = makeTex(256, (g, s) => {
+  const r = mulberry(83), im = g.createImageData(s, s);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const i = (y * s + x) * 4;
+    const cord = Math.sin(y * 0.45) * 5;
+    const grain = (r() - 0.5) * 14;
+    im.data[i]     = clamp(228 + cord + grain, 0, 255);
+    im.data[i + 1] = clamp(238 + cord + grain, 0, 255);
+    im.data[i + 2] = clamp(248 + cord + grain, 0, 255);
+    im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+});
+
+const PAT_SKY  = ctx.createPattern(ALPINE_SKY_TEX, 'repeat');
+const PAT_SNOW = ctx.createPattern(SNOW_TEX, 'repeat');
+
+// 轻盈飘浮的高山雪尘散景
+const SNOW_FLAKES = (() => {
+  const r = mulberry(2026);
+  return Array.from({ length: 44 }, (_, i) => ({
+    x: r() * W, y: r() * H, r: i < 8 ? (18 + r() * 28) : (2 + r() * 5),
+    fg: i < 8, vx: 18 + r() * 44, vy: 12 + r() * 26,
+    a: i < 8 ? (0.04 + r() * 0.05) : (0.14 + r() * 0.28), ph: r() * 6.28
+  }));
+})();
+
+function drawSnowDust(t, fgOnly = false) {
+  for (const s of SNOW_FLAKES) {
+    if (s.fg !== fgOnly) continue;
+    const x = ((s.x + s.vx * t) % (W + 120) + (W + 120)) % (W + 120) - 60;
+    const y = ((s.y + s.vy * t) % (H + 120) + (H + 120)) % (H + 120) - 60;
+    const a = s.a * (0.7 + 0.3 * Math.sin(t * 1.8 + s.ph));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, s.r);
+    g.addColorStop(0, `rgba(232,244,255,${a.toFixed(3)})`);
+    g.addColorStop(1, 'rgba(232,244,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawAlpineBackdrop(t, warmSunrise = 0) {
+  ctx.fillStyle = PAT_SKY; ctx.fillRect(0, 0, W, H);
+  const skyG = ctx.createLinearGradient(0, 0, 0, H);
+  if (warmSunrise > 0.01) {
+    skyG.addColorStop(0, `rgba(22,38,58,0.85)`);
+    skyG.addColorStop(0.55, `rgba(${Math.round(lerp(24, 92, warmSunrise))},${Math.round(lerp(46, 68, warmSunrise))},${Math.round(lerp(72, 62, warmSunrise))},0.55)`);
+    skyG.addColorStop(1, 'rgba(10,18,28,0.92)');
+  } else {
+    skyG.addColorStop(0, 'rgba(11,22,36,0.75)');
+    skyG.addColorStop(0.6, 'rgba(22,42,66,0.35)');
+    skyG.addColorStop(1, 'rgba(8,14,22,0.88)');
+  }
+  ctx.fillStyle = skyG; ctx.fillRect(0, 0, W, H);
+
+  // 远景极简瑞士雪山脊线剪影（低对比度大气透视，高级而不抢主体！）
+  ctx.save();
+  ctx.fillStyle = 'rgba(175,212,242,0.055)';
+  ctx.beginPath(); ctx.moveTo(0, 740);
+  [[240, 470], [490, 560], [820, 390], [1140, 510], [1480, 360], [1740, 490], [1920, 440]].forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  drawSnowDust(t, false);
+}
+
+// ── 通用排版、矢量箭头与物理实体组件（100% 防阴影泄漏） ─────────────────────────
+function txt(str, x, y, size, col, opt = {}) {
+  ctx.save();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  const fam = opt.mono ? MONO : (opt.sans ? SANS : SERIF);
+  ctx.font = `${opt.w || 700} ${size}px ${fam}`;
+  ctx.fillStyle = col;
+  ctx.textAlign = opt.align || 'center';
+  ctx.textBaseline = opt.base || 'middle';
+  if (opt.ls) ctx.letterSpacing = opt.ls;
+  if (opt.alpha !== undefined) ctx.globalAlpha *= clamp(opt.alpha, 0, 1);
+  if (opt.shadow) { ctx.shadowColor = opt.shadow; ctx.shadowBlur = opt.shadowBlur || 24; ctx.shadowOffsetY = opt.shadowY || 0; }
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+function rrect(x, y, w, h, r, fill, stroke, lw = 1.8) {
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawArrow(x1, y1, x2, y2, col, lw = 5, head = 18, glow = true) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+  if (len < 4) return;
+  const ang = Math.atan2(dy, dx);
+  ctx.save();
+  if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 16; }
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - Math.cos(ang) * (head * 0.7), y2 - Math.sin(ang) * (head * 0.7)); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - Math.cos(ang - 0.42) * head, y2 - Math.sin(ang - 0.42) * head);
+  ctx.lineTo(x2 - Math.cos(ang + 0.42) * head, y2 - Math.sin(ang + 0.42) * head);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// ── 共享视觉母题 A：带压雪地层的 16° 斜坡横截面 + 单板钢刃 + 关节滑手 + 重心 CoM ──
+function drawSnowSlopeCrossSection(originX, originY, slopeDeg = 16) {
+  const rad = slopeDeg * Math.PI / 180;
+  ctx.save();
+  ctx.translate(originX, originY);
+  ctx.rotate(rad);
+
+  // 实体压雪层面（带冷蓝雪下阴影渐变，绝不平面！）
+  ctx.save();
+  ctx.beginPath(); ctx.rect(-1800, 0, 3600, 900); ctx.clip();
+  ctx.fillStyle = PAT_SNOW; ctx.fillRect(-1800, 0, 3600, 900);
+  const depthG = ctx.createLinearGradient(0, 0, 0, 360);
+  depthG.addColorStop(0, 'rgba(255,255,255,0.22)');
+  depthG.addColorStop(0.18, 'rgba(130,178,220,0.22)');
+  depthG.addColorStop(0.55, 'rgba(24,52,82,0.78)');
+  depthG.addColorStop(1, 'rgba(10,20,32,0.98)');
+  ctx.fillStyle = depthG; ctx.fillRect(-1800, 0, 3600, 900);
+  ctx.restore();
+
+  // 雪面高光硬质表层线
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(-1800, 0); ctx.lineTo(1800, 0); ctx.stroke();
+  ctx.restore();
+}
+
+// 绘制横截面雪板（含木芯+双侧金属钢刃）与极简几何滑手+黄金重心球
+// boardTilt: 负值 = 山上刃(左侧)立起切雪、山下刃(右侧)抬起安全；正值 = 山下刃(右侧)扎雪危险！
+function drawCrossSectionRig(bx, by, slopeDeg, boardTiltDeg, riderLeanDeg, opts = {}) {
+  const sRad = slopeDeg * Math.PI / 180;
+  const bRad = boardTiltDeg * Math.PI / 180;
+  const rRad = riderLeanDeg * Math.PI / 180;
+  const scale = opts.scale || 1.0;
+
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.rotate(sRad);
+  ctx.scale(scale, scale);
+
+  // 1. 接触雪面柔阴影
+  ctx.fillStyle = 'rgba(14,34,58,0.28)';
+  ctx.beginPath(); ctx.ellipse(0, 4, 88, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 2. 雪板横截面（宽 168px，厚 16px，左右两端带发光钢刃！）
+  const pivotX = opts.pivotRight ? 80 : (opts.pivotLeft ? -80 : 0);
+  ctx.save();
+  ctx.translate(pivotX, 0);
+  ctx.rotate(bRad);
+  ctx.translate(-pivotX, 0);
+
+  // 板体木芯与钛灰板面
+  rrect(-82, -16, 164, 16, 4, '#243447', '#94A3B8', 1.6);
+  ctx.fillStyle = '#D4A359'; ctx.fillRect(-68, -11, 136, 6); // 内部木芯横切纹理
+
+  // 左端：山上刃（安全承重刃 — 冰川青）
+  const upCol = opts.uphillHi ? '#38BDF8' : '#7DD3FC';
+  ctx.save();
+  if (opts.uphillHi) { ctx.shadowColor = '#38BDF8'; ctx.shadowBlur = 22; }
+  ctx.fillStyle = upCol;
+  ctx.beginPath(); ctx.moveTo(-84, -14); ctx.lineTo(-74, -14); ctx.lineTo(-74, 2); ctx.lineTo(-86, 2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // 右端：山下刃（危险刃 — 救援朱红）
+  const dnCol = opts.downhillDanger ? '#FF5436' : (opts.downhillHi ? '#FF785A' : '#FB923C');
+  ctx.save();
+  if (opts.downhillHi || opts.downhillDanger) { ctx.shadowColor = '#FF5436'; ctx.shadowBlur = 26; }
+  ctx.fillStyle = dnCol;
+  ctx.beginPath(); ctx.moveTo(74, -14); ctx.lineTo(84, -14); ctx.lineTo(86, 2); ctx.lineTo(74, 2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // 固定器底座
+  rrect(-38, -28, 76, 13, 4, '#131E2B', '#64748B', 1.4);
+
+  // 3. 滑手简洁运动剪影（如果 opts.showRider !== false）
+  if (opts.showRider !== false) {
+    ctx.save();
+    ctx.translate(0, -28);
+    ctx.rotate(rRad);
+    // 身体折线（小腿 -> 屈膝 -> 躯干 -> 头盔）
+    ctx.strokeStyle = '#E2EEF8'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(-14, -68); ctx.lineTo(6, -148); ctx.lineTo(14, -228);
+    ctx.stroke();
+    // 简约护目镜雪盔
+    ctx.fillStyle = '#F8FAFC'; ctx.beginPath(); ctx.arc(16, -262, 23, 0, Math.PI * 2); ctx.fill();
+    rrect(22, -271, 18, 12, 5, '#FF5436', null); // 护目镜橘红镜片！
+
+    // 黄金重心球 CoM（核心物理锚点！约位于板面上方 h = 1.0m 处）
+    const comX = 4, comY = -152;
+    ctx.save();
+    ctx.shadowColor = '#F5C75D'; ctx.shadowBlur = 26;
+    ctx.fillStyle = '#F5C75D'; ctx.beginPath(); ctx.arc(comX, comY, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#FFFBEB'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+    if (opts.labelCoM) {
+      // 反向抵消所有旋转，确保「重心 CoM」永远水平正立在金球上方暗空中！
+      ctx.save();
+      ctx.translate(comX, comY);
+      ctx.rotate(-(sRad + bRad + rRad));
+      txt('重心 CoM', 0, -36, 20, '#F7D782', { sans: true, w: 700, align: 'center', shadow: 'rgba(8,16,28,0.9)', shadowBlur: 12 });
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 4. 卡刃铲雪堆积楔形 + 飞溅雪花颗粒
+  if (opts.snowPile > 0.01) {
+    const p = opts.snowPile;
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.moveTo(76, 4); ctx.lineTo(76 + 52 * p, 4); ctx.lineTo(84 + 14 * p, -26 * p); ctx.closePath(); ctx.fill();
+    const r = mulberry(911);
+    for (let k = 0; k < 22; k++) {
+      const ang = -0.2 - r() * 1.4;
+      const dist = (15 + r() * 130) * p;
+      const sz = 2.5 + r() * 4.5;
+      ctx.fillStyle = `rgba(245,250,255,${((1 - p * 0.45) * 0.9).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(82 + Math.cos(ang) * dist, -4 + Math.sin(ang) * dist, sz, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// ── 共享视觉母题 B：俯视雪道单板（沙漏收腰侧切钢刃 + 固定器） ───────────────────
+function drawTopDownBoard(x, y, angRad, opts = {}) {
+  const len = opts.len || 240, wTip = opts.wTip || 62, wWaist = opts.wWaist || 44;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angRad);
+
+  // 雪面投影
+  ctx.save();
+  ctx.shadowColor = 'rgba(14,34,58,0.42)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 12;
+  ctx.beginPath();
+  ctx.moveTo(-wTip / 2, -len * 0.36);
+  ctx.quadraticCurveTo(-wWaist / 2, 0, -wTip / 2, len * 0.36);
+  ctx.quadraticCurveTo(-wTip / 2, len * 0.50, 0, len * 0.50);
+  ctx.quadraticCurveTo( wTip / 2, len * 0.50, wTip / 2, len * 0.36);
+  ctx.quadraticCurveTo( wWaist / 2, 0, wTip / 2, -len * 0.36);
+  ctx.quadraticCurveTo( wTip / 2, -len * 0.50, 0, -len * 0.50);
+  ctx.quadraticCurveTo(-wTip / 2, -len * 0.50, -wTip / 2, -len * 0.36);
+  ctx.closePath();
+  const bg = ctx.createLinearGradient(-wTip / 2, -len / 2, wTip / 2, len / 2);
+  bg.addColorStop(0, '#1E293B'); bg.addColorStop(0.5, '#0F172A'); bg.addColorStop(1, '#1E293B');
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.restore();
+
+  // 板体内部精致涂装条纹 + 钢刃描边
+  ctx.strokeStyle = opts.edgeCol || '#38BDF8';
+  ctx.lineWidth = opts.edgeW || 3.2;
+  ctx.stroke();
+
+  // 板头金色方向箭标（标明板头 Nose 指向！）
+  ctx.fillStyle = '#F5C75D';
+  ctx.beginPath(); ctx.moveTo(0, len * 0.38); ctx.lineTo(-10, len * 0.25); ctx.lineTo(10, len * 0.25); ctx.closePath(); ctx.fill();
+
+  // 前后固定器（Bindings）
+  rrect(-18,  len * 0.12 - 12, 36, 24, 5, 'rgba(245,199,93,0.22)', '#F5C75D', 1.6);
+  rrect(-18, -len * 0.16 - 12, 36, 24, 5, 'rgba(148,163,184,0.20)', '#94A3B8', 1.4);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 1 (Hook): 0-3s 实演卡刃拍飞 + 倒带聚焦电影主标题
+// =============================================================================
+function renderST1(t, st) {
+  const dt = t - st.start;
+  const catchT = CUE.hook_catch_t;
+  const outP = aeWhip(clamp((t - (st.end - 0.38)) / 0.40, 0, 1));
+
+  drawAlpineBackdrop(t, 0.12);
+
+  const catchDt = t - catchT;
+  const caught = catchDt > 0;
+  const sh = caught ? 18 * Math.exp(-catchDt * 9) : 0;
+
+  ctx.save();
+  ctx.translate(CX + Math.sin(t * 170) * sh, CY + Math.cos(t * 200) * sh * 0.7);
+  ctx.scale(lerp(1.0, 2.05, outP), lerp(1.0, 2.05, outP));
+  ctx.translate(-CX, -CY);
+
+  // 16° 实体压雪斜坡贯穿画面下半区
+  drawSnowSlopeCrossSection(CX, 570, 16);
+
+  // 滑手从左上丝滑下滑，在 catchT 瞬间山下刃插雪卡死，重心剧烈前抛！
+  const glideX = caught
+    ? 920
+    : lerp(540, 920, aeSmooth(clamp(dt / Math.max(0.5, catchT - st.start), 0, 1)));
+  const glideY = 570 + (glideX - CX) * Math.tan(16 * Math.PI / 180);
+
+  // 3.8s 后倒带复位，干净展示主标题
+  const rewindP = sstep(catchT + 2.4, catchT + 3.6, t);
+  const flipP = caught ? aeExpoOut(clamp(catchDt / 0.48, 0, 1)) * (1 - rewindP) : 0;
+  const tilt = lerp(-16, 12, flipP);
+  const lean = lerp(-8, 76, flipP);
+
+  drawCrossSectionRig(glideX, glideY, 16, tilt, lean, {
+    scale: 1.05, pivotRight: flipP > 0.05,
+    uphillHi: !caught, downhillDanger: flipP > 0.05,
+    snowPile: flipP, labelCoM: flipP > 0.15
+  });
+
+  // 卡刃瞬间红色翻转力矩弧线 τ 闪现
+  if (flipP > 0.08) {
+    ctx.save(); ctx.globalAlpha = flipP;
+    ctx.strokeStyle = '#FF5436'; ctx.lineWidth = 5; ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.arc(glideX + 76, glideY + 18, 160, -2.5, -0.75); ctx.stroke();
+    ctx.setLineDash([]);
+    txt('卡刃翻转！', glideX + 200, glideY - 175, 44, '#FF5A3C', { w: 900, shadow: 'rgba(255,64,40,0.65)', shadowBlur: 24 });
+    ctx.restore();
+  }
+
+  // 上半天空区域：清晰大气主标题（绝不碰雪坡与字幕区）
+  const hdSp = spring(dt - 0.15, 195, 17);
+  txt('为什么你滑雪换刃总卡刃？', CX, 208 + (1 - hdSp) * 30, 82, '#F8FAFC', {
+    w: 900, ls: '4px', alpha: clamp(hdSp, 0, 1), shadow: 'rgba(8,18,32,0.85)', shadowBlur: 32
+  });
+  const subA = sstep(LINES.S02.start - 0.1, LINES.S02.start + 0.6, t);
+  txt('一套连续物理模型  ·  彻底看懂卡刃力矩与走刃弧线', CX, 294, 30, '#7DD3FC', {
+    sans: true, w: 600, ls: '2px', alpha: subA
+  });
+  ctx.restore();
+  drawSnowDust(t, true);
+}
+
+// =============================================================================
+// STAGE 2 (Coordinate System): 2.0x 微距聚焦同一块单板 — 山上刃（生）vs 山下刃（死）
+// =============================================================================
+function renderST2(t, st) {
+  const dt = t - st.start;
+  const inP = aeWhip(clamp(dt / 0.48, 0, 1));
+  const upA = sstep(CUE.uphill_t - 0.1, CUE.uphill_t + 0.5, t);
+  const dnA = sstep(CUE.downhill_t - 0.1, CUE.downhill_t + 0.5, t);
+
+  drawAlpineBackdrop(t, 0.05);
+
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.scale(lerp(0.85, 1.0, inP), lerp(0.85, 1.0, inP));
+  ctx.translate(-CX, -CY);
+
+  drawSnowSlopeCrossSection(CX, 648, 16);
+
+  // 微距特写单板横截面（安全立起山上刃 -22°，山下刃高高抬离雪面！高度严格避开顶部标题）
+  const gentle = -22 + Math.sin(t * 2.2) * 2.5;
+  drawCrossSectionRig(CX, 638, 16, gentle, -14, {
+    scale: 1.24, pivotLeft: true, showRider: true,
+    uphillHi: upA > 0.1, downhillHi: dnA > 0.1
+  });
+
+  txt('斜坡上的生死坐标系', CX, 138, 56, '#F8FAFC', { w: 900, ls: '4px' });
+
+  // 左侧标注卡：山上刃（承重、刹车、安全切雪）
+  if (upA > 0.01) {
+    ctx.save(); ctx.globalAlpha = upA;
+    rrect(155, 340, 440, 152, 16, 'rgba(11,24,38,0.92)', '#38BDF8', 2.2);
+    txt('山上刃 · 安全承重刃', 375, 392, 32, '#38BDF8', { w: 900 });
+    txt('主动切进雪面 · 负责刹车与抓地', 375, 448, 21, '#E2EEF8', { sans: true, w: 600 });
+    drawArrow(595, 435, 845, 595, '#38BDF8', 4, 15);
+    ctx.restore();
+  }
+
+  // 右侧标注卡：山下刃（必须抬离雪面）
+  if (dnA > 0.01) {
+    ctx.save(); ctx.globalAlpha = dnA;
+    rrect(1325, 400, 445, 152, 16, 'rgba(32,14,16,0.92)', '#FF5436', 2.2);
+    txt('山下刃 · 致命危险刃', 1547, 452, 32, '#FF684D', { w: 900 });
+    txt('滑行中必须抬离雪面 · 严禁触雪', 1547, 508, 21, '#F8EAE6', { sans: true, w: 600 });
+    drawArrow(1325, 490, 1085, 596, '#FF5436', 4, 15);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 3 (Edge Catch Torque τ = F·h): 慢动作力学解剖 — 下停、上冲、翻转甩飞！
+// =============================================================================
+function renderST3(t, st) {
+  const dt = t - st.start;
+  const biteT = CUE.catch_bite_t;
+  const flipT = CUE.torque_flip_t;
+  const outP = aeWhip(clamp((t - (st.end - 0.38)) / 0.40, 0, 1));
+
+  drawAlpineBackdrop(t, 0);
+
+  const biteP = aeExpoOut(clamp((t - biteT) / 0.42, 0, 1));
+  const flipP = aeSmooth(clamp((t - flipT) / 1.35, 0, 1));
+  const sh = (t >= biteT && t < biteT + 0.5) ? 14 * Math.exp(-(t - biteT) * 10) : 0;
+
+  ctx.save();
+  ctx.translate(CX + Math.sin(t * 170) * sh, CY + Math.cos(t * 200) * sh * 0.7);
+  ctx.scale(lerp(1.0, 0.78, outP), lerp(1.0, 0.78, outP));
+  ctx.globalAlpha = lerp(1, 0, outP);
+  ctx.translate(-CX, -CY);
+
+  drawSnowSlopeCrossSection(CX, 575, 16);
+
+  // 连续变形过程：
+  // 1) 板子从安全 -18° 逐渐放平，在 biteT 瞬间山下刃掉进雪里 (+9°)；
+  // 2) 在 flipT 瞬间重心向前剧烈旋转甩出！
+  const flattenP = aeSmooth(clamp((dt - 1.0) / Math.max(1.5, biteT - st.start - 1.2), 0, 1));
+  const boardTilt = lerp(-18, 0, flattenP) + lerp(0, 12, biteP);
+  const riderLean = lerp(-10, 4, flattenP) + lerp(0, 62, flipP);
+
+  drawCrossSectionRig(CX, 565, 16, boardTilt, riderLean, {
+    scale: 1.48, pivotRight: biteP > 0.05,
+    downhillDanger: biteP > 0.05, snowPile: biteP, labelCoM: true
+  });
+
+  // 1. 速度矢量 v（始终朝山下猛冲！）
+  drawArrow(CX + 95, 290, CX + 315, 355, '#38BDF8', 6, 20);
+  txt('重心动量 m·v（继续朝山下猛冲）', CX + 335, 336, 24, '#7DD3FC', { align: 'left', sans: true, w: 700 });
+
+  // 2. 山下刃扎雪瞬间：板底巨大的反向雪阻 F！
+  if (biteP > 0.05) {
+    ctx.save(); ctx.globalAlpha = biteP;
+    drawArrow(CX + 110, 610, CX - 190, 524, '#FF5436', 8, 24);
+    txt('巨额雪堆阻力  F（板底瞬间刹停）', CX - 195, 464, 26, '#FF684D', { align: 'right', sans: true, w: 800, shadow: 'rgba(8,14,22,0.9)', shadowBlur: 14 });
+
+    // 力臂高度标注 h ≈ 1.0 m
+    ctx.strokeStyle = 'rgba(245,199,93,0.75)'; ctx.lineWidth = 2.5; ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.moveTo(CX + 112, 600); ctx.lineTo(CX + 38, 352); ctx.stroke();
+    ctx.setLineDash([]);
+    txt('力臂 h ≈ 1m', CX + 12, 468, 22, '#F5C75D', { align: 'right', sans: true, w: 700 });
+    ctx.restore();
+  }
+
+  // 3. 剧烈翻转力矩公式卡片 τ = F · h！
+  if (flipP > 0.05) {
+    const sp = spring(t - flipT, 220, 17);
+    ctx.save(); ctx.globalAlpha = clamp(sp, 0, 1);
+    // 醒目旋转力矩弧
+    ctx.strokeStyle = '#FF5436'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(CX + 112, 598, 225, -2.15, -1.05); ctx.stroke();
+
+    rrect(160, 152, 490, 166, 16, 'rgba(30,12,15,0.94)', '#FF5436', 2.4);
+    txt('τ  =  F  ×  h', 405, 210, 52, '#FF684D', { mono: true, w: 800, shadow: 'rgba(255,68,48,0.5)', shadowBlur: 18 });
+    txt('下停 · 上冲 → 山下刃变成绊脚石把人拍飞', 405, 276, 21, '#F8EAE6', { sans: true, w: 600 });
+    ctx.restore();
+  } else {
+    txt('卡刃瞬间的真实力学：杠杆翻转', CX, 176, 52, '#F8FAFC', { w: 900 });
+  }
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 4 (Sidecut Carving Equation R = R_sc · cos θ): 俯视沙漏雪板 + 实时圆弧半径收缩！
+// =============================================================================
+function renderST4(t, st) {
+  const dt = t - st.start;
+  const inP = aeWhip(clamp(dt / 0.46, 0, 1));
+  const outP = aeWhip(clamp((t - (st.end - 0.38)) / 0.40, 0, 1));
+  const [a0, a1, a2] = CUE.angle_ticks;
+
+  // 俯视清亮雪场地图底板（告别死黑！瑞士雪场制图蓝白高级感！）
+  ctx.fillStyle = PAT_SKY; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(CX + 120, 480, 60, CX, 480, 1080);
+  g.addColorStop(0, 'rgba(56,189,248,0.18)'); g.addColorStop(1, 'rgba(8,14,22,0.82)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(CX - lerp(0, 1250, outP), CY);
+  ctx.scale(lerp(0.84, 1.0, inP), lerp(0.84, 1.0, inP));
+  ctx.translate(-CX, -CY);
+
+  // 动态立刃角 θ：平滑从 0° → 30° → 60° 演示半径从 8.0m 缩到 4.0m！
+  let theta = 0;
+  if (t >= a0 && t < a1) theta = lerp(0, 30, aeSmooth((t - a0) / Math.max(0.4, a1 - a0)));
+  else if (t >= a1 && t < a2) theta = lerp(30, 60, aeSmooth((t - a1) / Math.max(0.4, a2 - a1)));
+  else if (t >= a2) theta = 60;
+
+  const rSc = 8.0;
+  const rCur = rSc * Math.cos(theta * Math.PI / 180);
+
+  // 左侧：特写沙漏形雪板俯视图 + 侧切凹弧高亮（R_sc = 8.0m）
+  const bx = 370, by = 485;
+  drawTopDownBoard(bx, by, 0, { len: 420, wTip: 112, wWaist: 76, edgeCol: '#38BDF8', edgeW: 4.5 });
+  // 标注收腰沙漏侧切弧线
+  ctx.save();
+  ctx.strokeStyle = '#F5C75D'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+  ctx.beginPath(); ctx.arc(bx + 365, by, 326, Math.PI * 0.76, Math.PI * 1.24); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+  txt('沙漏收腰 · 侧切圆弧', bx, 205, 30, '#F5C75D', { w: 800 });
+  txt('R_sc ≈ 8.0 m', bx, 248, 24, '#7DD3FC', { mono: true, w: 700 });
+
+  // 右侧：实时动态转弯半径圆弧模拟器（纯洁无字遮挡，随 θ 增大肉眼可见缩成一半！）
+  const simCx = 1445, simCy = 485;
+  const maxPxR = 270;
+  const curPxR = maxPxR * (rCur / rSc);
+
+  // 基准 R_sc = 8.0m 虚线外圆参照
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148,163,184,0.28)'; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+  ctx.beginPath(); ctx.arc(simCx, simCy, maxPxR, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 实时刻滑金蓝实线圆弧（半径 R = R_sc · cos θ）
+  ctx.strokeStyle = theta >= 55 ? '#F5C75D' : '#38BDF8';
+  ctx.lineWidth = 6; ctx.shadowColor = theta >= 55 ? '#F5C75D' : '#38BDF8'; ctx.shadowBlur = 22;
+  ctx.beginPath(); ctx.arc(simCx, simCy, curPxR, -Math.PI * 0.65, Math.PI * 0.85); ctx.stroke();
+  ctx.restore();
+
+  // 沿着当前走刃圆弧丝滑绕行的迷你雪板！
+  const orbitA = -Math.PI * 0.65 + ((t * 1.25) % (Math.PI * 1.5));
+  drawTopDownBoard(simCx + Math.cos(orbitA) * curPxR, simCy + Math.sin(orbitA) * curPxR, orbitA, {
+    len: 88, wTip: 25, wWaist: 17, edgeCol: '#F5C75D', edgeW: 2.6
+  });
+  txt(`R = ${rCur.toFixed(1)}m`, simCx, simCy, 30, theta >= 55 ? '#34D399' : '#7DD3FC', { mono: true, w: 800 });
+
+  // 中央独立公式 + 实时角度/半径联动仪表卡（彻底不与收缩圆弧相交！）
+  rrect(680, 215, 450, 146, 16, 'rgba(11,22,34,0.92)', '#38BDF8', 2.0);
+  txt('R = R_sc · cos(θ)', 905, 268, 36, '#F8FAFC', { mono: true, w: 800 });
+  txt('理想走刃刻滑几何方程', 905, 324, 20, '#7DD3FC', { sans: true, w: 600 });
+
+  rrect(680, 412, 450, 250, 16, 'rgba(11,22,34,0.92)', theta >= 55 ? '#34D399' : '#F5C75D', 2.2);
+  txt(`立刃角  θ = ${Math.round(theta)}°`, 905, 476, 36, '#F5C75D', { sans: true, w: 800 });
+  txt(`转弯半径  R = ${rCur.toFixed(1)} m`, 905, 546, 40, theta >= 55 ? '#34D399' : '#7DD3FC', { sans: true, w: 900 });
+  txt(theta >= 55 ? '立刃 60° → 半径直接缩成一半！' : '立刃角越大，板身弯曲半径越小', 905, 616, 21, theta >= 55 ? '#A7F3D0' : '#CBD5E1', { sans: true, w: 600 });
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 5 (Fall Line & Drift Angle α → 0°): 俯视等高线雪道 — 横板搓雪必卡 vs 对齐滚落线如刀片滑过
+// =============================================================================
+function renderST5(t, st) {
+  const dt = t - st.start;
+  const inP = aeWhip(clamp(dt / 0.46, 0, 1));
+  const outP = aeWhip(clamp((t - (st.end - 0.38)) / 0.40, 0, 1));
+  const alignP = aeSmooth(clamp((t - CUE.fall_align_t) / 2.2, 0, 1));
+
+  ctx.fillStyle = PAT_SKY; ctx.fillRect(0, 0, W, H);
+  // 俯视雪道等高线与蓝色滚落线背景流场
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148,197,242,0.10)'; ctx.lineWidth = 1.6;
+  for (let y = 140; y < 860; y += 92) {
+    ctx.beginPath(); ctx.moveTo(120, y); ctx.quadraticCurveTo(CX, y + 36, W - 120, y); ctx.stroke();
+  }
+  // 滚落线（Fall Line ↓）垂直发光指示流线
+  for (let x = 360; x <= 1560; x += 240) {
+    const off = (t * 110) % 160;
+    ctx.strokeStyle = 'rgba(56,189,248,0.22)'; ctx.lineWidth = 2; ctx.setLineDash([18, 24]); ctx.lineDashOffset = -off;
+    ctx.beginPath(); ctx.moveTo(x, 140); ctx.lineTo(x, 820); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(lerp(1200, 0, inP) - lerp(0, 1200, outP), 0);
+
+  txt(alignP < 0.45 ? '90% 新手卡刃根源：横板搓雪时放平' : '换刃黄金法则：板头先指滚落线', CX, 168, 52, '#F8FAFC', { w: 900 });
+
+  // 同一块单板在雪道中央连续旋转：从危险横板 α = 68° 丝滑转进滚落线 α = 0°！
+  const alphaDeg = lerp(68, 0, alignP);
+  const bx = CX, by = 485;
+
+  // 速度矢量 v（笔直指向山坡最陡的滚落线正下方 ↓）
+  drawArrow(bx, by - 190, bx, by + 235, '#38BDF8', 6, 22);
+  txt('滚落线 · 速度方向 v ↓', bx + 26, by + 215, 24, '#7DD3FC', { align: 'left', sans: true, w: 700 });
+
+  // 横板时整条侧刃亮起血红铲雪警戒带；对齐后彻底消融成清脆蓝光流线！
+  if (alphaDeg > 8) {
+    ctx.save(); ctx.globalAlpha = clamp(alphaDeg / 68, 0, 1);
+    ctx.translate(bx, by); ctx.rotate(alphaDeg * Math.PI / 180);
+    rrect(-46, -155, 92, 310, 40, 'rgba(255,84,54,0.16)', '#FF5436', 2.4);
+    ctx.restore();
+  }
+
+  drawTopDownBoard(bx, by, alphaDeg * Math.PI / 180, {
+    len: 300, wTip: 76, wWaist: 54,
+    edgeCol: alphaDeg > 15 ? '#FF5436' : '#34D399', edgeW: 4.5
+  });
+
+  // 左侧实时侧滑角 α 物理读数卡
+  const safe = alphaDeg <= 12;
+  rrect(165, 360, 440, 220, 18, safe ? 'rgba(10,32,26,0.92)' : 'rgba(34,14,16,0.92)', safe ? '#34D399' : '#FF5436', 2.4);
+  txt(`侧滑角  α = ${Math.round(alphaDeg)}°`, 385, 426, 48, safe ? '#34D399' : '#FF684D', { sans: true, w: 900 });
+  txt(safe ? '板头与速度矢量完全对齐' : '板身大面积横切雪流', 385, 492, 24, '#F8FAFC', { sans: true, w: 700 });
+  txt(safe ? '放平也像刀片滑过 · 绝不铲雪' : '此时放平雪板 → 必卡刃！', 385, 536, 21, safe ? '#A7F3D0' : '#FCA5A5', { sans: true, w: 600 });
+
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 6 (Panic Reflex vs 60% Front Foot): 侧剖面回归 — 越怕越后仰 vs 敢给前脚压六成！
+// =============================================================================
+function renderST6(t, st) {
+  const dt = t - st.start;
+  const sil0 = CUE.silence_t0;
+  const inP = aeWhip(clamp(dt / 0.46, 0, 1));
+  const pressP = aeSmooth(clamp((t - CUE.front_press_t) / 1.4, 0, 1));
+
+  if (t >= sil0 + 0.08) {
+    ctx.fillStyle = '#070E17'; ctx.fillRect(0, 0, W, H); return;
+  }
+
+  drawAlpineBackdrop(t, pressP * 0.25);
+
+  ctx.save();
+  ctx.translate(lerp(1200, 0, inP), 0);
+  drawSnowSlopeCrossSection(CX, 585, 16);
+
+  // 侧视纵剖面单板（长 360px，左=板尾 Tail，右=板头 Nose 朝山下！）
+  const bx = CX, by = 576;
+  const sRad = 16 * Math.PI / 180;
+  ctx.save();
+  ctx.translate(bx, by); ctx.rotate(sRad);
+
+  // 后仰时板头微翘失压，压前脚后整板死死贴紧雪面！
+  const noseLift = lerp(-7, 0, pressP) * Math.PI / 180;
+  ctx.save();
+  ctx.translate(-120, 0); ctx.rotate(noseLift); ctx.translate(120, 0);
+  rrect(-190, -16, 380, 16, 6, '#1E293B', pressP > 0.5 ? '#34D399' : '#FF5436', 2.8);
+  // 前后固定器位置（后脚 -75，前脚 +85）
+  rrect(-95, -28, 42, 12, 3, '#475569', null);
+  rrect( 60, -28, 42, 12, 3, '#F5C75D', null);
+
+  // 滑手黄金重心球 CoM：从恐惧后仰 (-95, 后脚75%) 丝滑前压到 (+72, 前脚60%)！
+  const comX = lerp(-95, 72, pressP), comY = -175;
+  // 简化骨骼连接前脚与后脚
+  ctx.strokeStyle = '#E2EEF8'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-74, -28); ctx.lineTo(comX - 24, -102); ctx.lineTo(comX, comY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(81, -28);  ctx.lineTo(comX + 26, -102); ctx.lineTo(comX, comY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(comX, comY); ctx.lineTo(comX + 12, comY - 92); ctx.stroke();
+  ctx.fillStyle = '#F8FAFC'; ctx.beginPath(); ctx.arc(comX + 14, comY - 122, 22, 0, Math.PI * 2); ctx.fill();
+
+  // 重心重力垂直投影箭头 + 前/后脚压力百分比仪表
+  drawArrow(comX, comY + 18, comX, -32, pressP > 0.5 ? '#34D399' : '#FF5436', 6, 18);
+  ctx.save();
+  ctx.shadowColor = '#F5C75D'; ctx.shadowBlur = 24;
+  ctx.fillStyle = '#F5C75D'; ctx.beginPath(); ctx.arc(comX, comY, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+  ctx.restore();
+
+  // 前后脚实时配重条（清晰直给，教练级准确！）
+  const frontPct = Math.round(lerp(25, 60, pressP));
+  const rearPct  = 100 - frontPct;
+
+  txt(pressP < 0.45 ? '反直觉陷阱：一加速就本能后仰' : '抢回控制权：敢给前脚压 60% 重心', CX, 174, 54, '#F8FAFC', { w: 900 });
+
+  // 左：后脚压力 / 右：前脚压力
+  [
+    [390, '后脚压力', `${rearPct}%`,  rearPct > 55 ? '#FF5436' : '#94A3B8'],
+    [1530, '前脚压力', `${frontPct}%`, frontPct >= 55 ? '#34D399' : '#FF5436'],
+  ].forEach(([px, lab, val, col]) => {
+    rrect(px - 175, 290, 350, 146, 16, 'rgba(11,22,34,0.92)', col, 2.2);
+    txt(lab, px, 336, 24, '#CBD5E1', { sans: true, w: 600 });
+    txt(val, px, 392, 56, col, { sans: true, w: 900 });
+  });
+  ctx.restore();
+
+  if (t >= sil0 - 0.06) {
+    ctx.fillStyle = `rgba(7,14,23,${sstep(sil0 - 0.06, sil0 + 0.08, t).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// =============================================================================
+// STAGE 7 (Finale): 日出丝滑 S 弯走刃实演 + 上雪道三条物理铁律收藏卡！
+// =============================================================================
+function renderST7(t, st) {
+  const dt = t - st.start;
+  const spot = aeExpoOut(clamp(dt / 0.50, 0, 1));
+  const rTicks = CUE.rule_ticks;
+
+  drawAlpineBackdrop(t, 0.72 * spot);
+
+  // 背景全屏实时绘制丝滑 S 弯双轨迹刻滑弧线（象征借重力与物理优雅滑行！）
+  ctx.save();
+  ctx.globalAlpha = 0.75 * spot;
+  const pts = [];
+  for (let i = 0; i <= 120; i++) {
+    const u = i / 120;
+    const x = lerp(140, 1780, u);
+    const y = 510 + Math.sin(u * Math.PI * 2.5 - 0.5) * 195;
+    pts.push([x, y]);
+  }
+  const nDraw = Math.max(2, Math.floor(pts.length * clamp((dt * 0.22 + 0.35), 0, 1)));
+  ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 4.5; ctx.shadowColor = '#38BDF8'; ctx.shadowBlur = 18;
+  ctx.beginPath();
+  for (let i = 0; i < nDraw; i++) i ? ctx.lineTo(pts[i][0], pts[i][1]) : ctx.moveTo(pts[i][0], pts[i][1]);
+  ctx.stroke();
+
+  const last = pts[nDraw - 1], prev = pts[Math.max(0, nDraw - 2)];
+  drawTopDownBoard(last[0], last[1], Math.atan2(last[1] - prev[1], last[0] - prev[0]) - Math.PI / 2, {
+    len: 96, wTip: 28, wWaist: 20, edgeCol: '#F5C75D', edgeW: 3
+  });
+  ctx.restore();
+
+  // 顶部收藏墙主标
+  txt('换刃不卡刃 · 上雪道三条物理铁律', CX, 168, 54, '#FFFBEB', {
+    w: 900, ls: '4px', alpha: spot, shadow: 'rgba(10,20,34,0.85)', shadowBlur: 28
+  });
+
+  // 3 张博物馆级拉丝暗蓝金收藏卡（横向三列，位于 Y=270..760，绝对远离 Y=860..1040 剪映字幕轨！）
+  const rules = [
+    { num: '01', title: '对齐滚落线', sub: '侧滑角 α → 0°', desc: '板头未对齐速度方向\n绝不贸然放平雪板', col: '#38BDF8' },
+    { num: '02', title: '六成压前脚', sub: '前 60% · 后 40%', desc: '越加速越敢压前脚\n才能抢回板头控制权', col: '#F5C75D' },
+    { num: '03', title: '抬起山下刃', sub: '过中立位即立新刃', desc: '果断切入新山上刃\n让山下刃永远悬空', col: '#34D399' },
+  ];
+  const allLit = t >= CUE.end_chord_t - 0.8;
+  let active = -1;
+  for (let i = 0; i < 3; i++) if (t >= rTicks[i] - 0.1) active = i;
+
+  rules.forEach((rl, i) => {
+    const cw = 520, ch = 430;
+    const x = 140 + i * 560, y = 278;
+    const unlocked = t >= rTicks[i] - 0.15;
+    const sp = spring(t - (rTicks[i] - 0.15), 205, 17);
+    const hi = allLit || i === active;
+
+    ctx.save();
+    ctx.globalAlpha = unlocked ? clamp(sp, 0, 1) : 0.25 * spot;
+    const dy = unlocked ? (1 - clamp(sp, 0, 1.05)) * 36 : 0;
+
+    ctx.save();
+    if (hi && unlocked) { ctx.shadowColor = rl.col; ctx.shadowBlur = 28; }
+    rrect(x, y + dy, cw, ch, 20,
+      hi && unlocked ? 'rgba(11,22,35,0.95)' : 'rgba(10,18,28,0.82)',
+      hi && unlocked ? rl.col : 'rgba(148,163,184,0.28)',
+      hi && unlocked ? 2.6 : 1.4);
+    ctx.restore();
+
+    // 顶部色带
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(x, y + dy, cw, ch, 20); ctx.clip();
+    ctx.fillStyle = rl.col; ctx.fillRect(x, y + dy, cw, 10);
+    ctx.restore();
+
+    txt(rl.num, x + cw / 2, y + dy + 78, 66, rl.col, { sans: true, w: 900 });
+    txt(rl.title, x + cw / 2, y + dy + 166, 44, '#F8FAFC', { w: 900 });
+    rrect(x + cw / 2 - 120, y + dy + 214, 240, 42, 21, 'rgba(255,255,255,0.06)', rl.col, 1.2);
+    txt(rl.sub, x + cw / 2, y + dy + 235, 20, rl.col, { sans: true, w: 700 });
+
+    const [d1, d2] = rl.desc.split('\n');
+    txt(d1, x + cw / 2, y + dy + 314, 25, '#E2EEF8', { sans: true, w: 600 });
+    txt(d2, x + cw / 2, y + dy + 358, 25, '#E2EEF8', { sans: true, w: 600 });
+    ctx.restore();
+  });
+
+  // 底部克制提示（Y=786，远离 Y=860..1040 剪映独立字幕轨！）
+  txt('✦ 建议暂停截图收藏 · 下次开板前再看一遍', CX, 786, 24, '#F7DC9C', { sans: true, w: 700, alpha: sstep(1.0, 1.8, dt) });
+  drawSnowDust(t, true);
+}
+
+const FNS = [renderST1, renderST2, renderST3, renderST4, renderST5, renderST6, renderST7];
+
+function stageAt(t) {
+  let s = STAGES[0], idx = 0;
+  for (let i = 0; i < STAGES.length; i++) if (t >= STAGES[i].start) { s = STAGES[i]; idx = i; }
+  return [s, idx];
+}
+
+function drawInstant(t) {
+  const [st, idx] = stageAt(t);
+  FNS[idx](t, st);
+  const v = ctx.createRadialGradient(CX, CY, 540, CX, CY, 1180);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(4,10,18,0.46)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+function isFast(t) {
+  for (let i = 1; i < STAGES.length; i++) {
+    if (STAGES[i].id === 'ST7') continue;
+    if (Math.abs(t - STAGES[i].start) < 0.26) return true;
+  }
+  if (Math.abs(t - CUE.hook_catch_t) < 0.26) return true;
+  if (Math.abs(t - CUE.catch_bite_t) < 0.26) return true;
+  return false;
+}
+
+window.renderFrame = function (tIn) {
+  const t = clamp(Number(tIn) || 0, 0, TOTAL);
+  if (!isFast(t)) {
+    drawInstant(t);
+    outCtx.globalAlpha = 1;
+    outCtx.drawImage(cv, 0, 0);
+    return;
+  }
+  const samples = 6, shutter = (1 / 60) * 0.88;
+  outCtx.fillStyle = '#070E17'; outCtx.fillRect(0, 0, W, H);
+  for (let i = 0; i < samples; i++) {
+    const off = ((i + 0.5) / samples - 0.5) * shutter;
+    drawInstant(clamp(t + off, 0, TOTAL));
+    outCtx.globalAlpha = 1 / (i + 1);
+    outCtx.drawImage(cv, 0, 0);
+  }
+  outCtx.globalAlpha = 1;
+};
+
+document.fonts.ready.then(() => {
+  window.renderFrame(0);
+  window.__ready = true;
+});
+</script>
+</body>
+</html>

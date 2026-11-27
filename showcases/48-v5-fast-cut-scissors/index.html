@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>V5 巫师财经级高能快剪开场样片 — 剪刀差（26.6s · 12镜暴击）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #050608; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+<script src="./timeline.js"></script>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script>
+// =============================================================================
+// V5 Wiz-Finance High-Velocity Engine — 26.61s @ Native 60 FPS (12 Micro-Cuts!)
+// - 0.04s 冷启动刀锋撕裂（告别 29 秒慢铺垫！）
+// - 0.28s 戏剧真空 + 定音鼓巫师财经标志性章节重锤「壹 · 高认知低收入陷阱」
+// - 0.70s 单反快门 4 连拍蒙太奇 -> 急拉碎裂「同步错觉」 -> 三连断头台 + 玄武岩「纹丝不动」
+// - 巨型双刃「剪刀差」高潮 -> 5.5x 钻缝急推落桌盖章「贰 · 结果偷渡」悬念钩子
+// - 0% 四角 HUD 杂字，100% Clean Feed（Y=860..1040 留给剪映独立双色字幕轨）
+// =============================================================================
+const outCv = document.getElementById('out');
+const outCtx = outCv.getContext('2d', { alpha: false });
+const W = 1920, H = 1080, CX = 960, CY = 540;
+
+const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+const ctx = cv.getContext('2d', { alpha: false });
+
+const TL = window.TIMELINE;
+const TOTAL = TL.total_duration;
+const C = TL.cues;
+
+const SERIF = '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif';
+const SANS  = '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp  = (a, b, t) => a + (b - a) * clamp(t, 0, 1);
+const sstep = (a, b, x) => { const t = clamp((x - a) / Math.max(1e-5, b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function cubicBezier(p1x, p1y, p2x, p2y, x) {
+  x = clamp(x, 0, 1);
+  let t = x;
+  for (let i = 0; i < 6; i++) {
+    const u = 1 - t;
+    const cx = 3 * u * u * t * p1x + 3 * u * t * t * p2x + t * t * t;
+    const dx = 3 * u * u * p1x + 6 * u * t * (p2x - p1x) + 3 * t * t * (1 - p2x);
+    if (Math.abs(dx) < 1e-5) break;
+    t = clamp(t - (cx - x) / dx, 0, 1);
+  }
+  const u = 1 - t;
+  return 3 * u * u * t * p1y + 3 * u * t * t * p2y + t * t * t;
+}
+const aeWhip    = x => cubicBezier(0.84, 0.0, 0.16, 1.0, x);
+const aeSmooth  = x => cubicBezier(0.22, 1.0, 0.36, 1.0, x);
+const aeExpoOut = x => { x = clamp(x, 0, 1); return x === 1 ? 1 : 1 - Math.pow(2, -10 * x); };
+
+function spring(dt, k = 240, d = 17) {
+  if (dt <= 0) return 0;
+  const w0 = Math.sqrt(k), z = d / (2 * w0);
+  if (z < 1) {
+    const wd = w0 * Math.sqrt(1 - z * z);
+    return 1 - Math.exp(-z * w0 * dt) * (Math.cos(wd * dt) + (z * w0 / wd) * Math.sin(wd * dt));
+  }
+  return 1 - Math.exp(-w0 * dt) * (1 + w0 * dt);
+}
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ── 预烘焙物理表面纹理 ───────────────────────────────────────────────────────
+function makeTex(s, fn) { const c = document.createElement('canvas'); c.width = c.height = s; fn(c.getContext('2d'), s); return c; }
+const DARK_TEX = makeTex(256, (g, s) => {
+  const r = mulberry(11), im = g.createImageData(s, s);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const v = 10 + (r() * 13 | 0);
+    im.data[i] = v; im.data[i + 1] = v + 1; im.data[i + 2] = v + 3; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+});
+const PAPER_TEX = makeTex(256, (g, s) => {
+  const r = mulberry(23), im = g.createImageData(s, s);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const n = (r() - 0.5) * 14;
+    im.data[i] = clamp(240 + n, 0, 255); im.data[i + 1] = clamp(233 + n, 0, 255); im.data[i + 2] = clamp(218 + n, 0, 255); im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  g.strokeStyle = 'rgba(110,92,68,0.045)'; g.lineWidth = 1;
+  for (let k = 0; k < 100; k++) {
+    const x = r() * s, y = r() * s, a = r() * 6.28, l = 6 + r() * 22;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+});
+const STONE_TEX = makeTex(256, (g, s) => {
+  const r = mulberry(53), im = g.createImageData(s, s);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const v = clamp(28 + (r() - 0.5) * 26, 10, 56);
+    im.data[i] = v; im.data[i + 1] = v + 2; im.data[i + 2] = v + 4; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+});
+
+const PAT_DARK  = ctx.createPattern(DARK_TEX, 'repeat');
+const PAT_PAPER = ctx.createPattern(PAPER_TEX, 'repeat');
+const PAT_STONE = ctx.createPattern(STONE_TEX, 'repeat');
+
+function txt(str, x, y, size, col, opt = {}) {
+  ctx.save();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  ctx.font = `${opt.w || 700} ${size}px ${opt.sans ? SANS : SERIF}`;
+  ctx.fillStyle = col;
+  ctx.textAlign = opt.align || 'center';
+  ctx.textBaseline = opt.base || 'middle';
+  if (opt.ls) ctx.letterSpacing = opt.ls;
+  if (opt.alpha !== undefined) ctx.globalAlpha *= clamp(opt.alpha, 0, 1);
+  if (opt.shadow) { ctx.shadowColor = opt.shadow; ctx.shadowBlur = opt.shadowBlur || 26; ctx.shadowOffsetY = opt.shadowY || 0; }
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+function rrect(x, y, w, h, r, fill, stroke, lw = 1.8) {
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  ctx.restore();
+}
+
+// ── CUT 1 & 2 (0.00s -> ch_sil0): 0.04s 冷启动刀锋撕裂 + 2.65s「更迷茫了」反相重锤 ──
+function renderColdOpen(t) {
+  const ripP = aeExpoOut(clamp((t - 0.03) / 0.42, 0, 1));
+  const lostDt = t - C.lost_slam_t;
+  const isLost = lostDt >= 0;
+
+  ctx.fillStyle = PAT_DARK; ctx.fillRect(0, 0, W, H);
+
+  // 瞬间震屏 + 冲击缩放
+  const sh = isLost ? 16 * Math.exp(-lostDt * 12) : (12 * Math.exp(-t * 9));
+  const zoom = isLost ? lerp(1.24, 1.08, clamp(lostDt / 0.8, 0, 1)) : lerp(1.08, 1.0, ripP);
+
+  ctx.save();
+  ctx.translate(CX + Math.sin(t * 180) * sh, CY + Math.cos(t * 210) * sh * 0.7);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-CX, -CY);
+
+  // 对角线撕开的血红/冰蓝裂口！
+  const yL = 690, yR = lerp(690, 210, ripP), yBot = lerp(690, 740, isLost ? aeExpoOut(clamp(lostDt / 0.25, 0, 1)) : 0.35);
+  const wg = ctx.createLinearGradient(180, 0, 1740, 0);
+  wg.addColorStop(0, 'rgba(220,48,44,0.05)');
+  wg.addColorStop(1, isLost ? 'rgba(235,52,46,0.62)' : 'rgba(92,175,255,0.28)');
+  ctx.fillStyle = wg;
+  ctx.beginPath(); ctx.moveTo(140, yL); ctx.lineTo(lerp(140, 1780, ripP), yR); ctx.lineTo(lerp(140, 1780, ripP), yBot); ctx.closePath(); ctx.fill();
+
+  // 锋利铂金刀刃
+  ctx.save();
+  ctx.strokeStyle = '#CBE6FF'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  ctx.shadowColor = '#66B8FF'; ctx.shadowBlur = 28;
+  ctx.beginPath(); ctx.moveTo(140, yL); ctx.lineTo(lerp(140, 1780, ripP), yR); ctx.stroke();
+  ctx.restore();
+
+  if (!isLost) {
+    const sp = spring(t - 0.12, 260, 18);
+    txt('视野领先一个版本', 660, 305 + (1 - sp) * 35, 84, '#F5F2EA', { w: 900, ls: '6px', shadow: 'rgba(88,175,255,0.55)', shadowBlur: 32 });
+    txt('X  ·  AI  ·  全球一手前沿同步', 660, 398, 28, '#92CAFF', { sans: true, w: 600, alpha: clamp(sp, 0, 1) });
+  } else {
+    // Cut 2: 2帧白红高反差曝光闪击 + 「却更迷茫了」重锤！
+    const sp = spring(lostDt, 310, 16);
+    const sc = lerp(1.55, 1.0, clamp(sp, 0, 1.15));
+    ctx.save(); ctx.translate(1050, 505); ctx.scale(sc, sc);
+    txt('却 更 迷 茫 了', 0, 0, 124, '#FFF6EE', { w: 900, ls: '10px', shadow: 'rgba(220,28,24,0.92)', shadowBlur: 44 });
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 2帧单反强闪白/红冲击
+  if (t < 0.07 || (isLost && lostDt < 0.05)) {
+    ctx.fillStyle = isLost ? 'rgba(255,72,64,0.55)' : 'rgba(210,235,255,0.48)';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ── CUT 3 (ch_sil0 -> montage_start_t): 0.28s 真空黑场 + 巫师财经标志性章节大卡重锤！ ──
+function renderChapterSlam(t) {
+  ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, W, H);
+  if (t < C.chapter_t) return; // 绝对真空纯黑屏息！
+
+  const dt = t - C.chapter_t;
+  const sp = spring(dt, 290, 17);
+  const sh = 14 * Math.exp(-dt * 11);
+
+  const glow = ctx.createRadialGradient(CX, 480, 30, CX, 480, 780);
+  glow.addColorStop(0, 'rgba(218,58,50,0.24)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(CX + Math.sin(t * 170) * sh, CY + Math.cos(t * 200) * sh * 0.6);
+  const sc = lerp(1.42, 1.0, clamp(sp, 0, 1.12));
+  ctx.scale(sc, sc);
+  ctx.translate(-CX, -CY);
+
+  // 背景超巨型暗金水印「壹」
+  txt('壹', CX, 475, 380, 'rgba(243,210,137,0.08)', { w: 900 });
+
+  // 巫师财经式朱砂竖向斩切线 + 纪念碑章节大字
+  const ruleH = 190 * aeExpoOut(clamp(dt / 0.24, 0, 1));
+  ctx.fillStyle = '#E5453E'; ctx.fillRect(CX - 540, 475 - ruleH / 2, 8, ruleH);
+
+  txt('第一章  ·  剪刀差困局', CX - 500, 405, 28, '#F3D289', { align: 'left', sans: true, w: 700, ls: '4px' });
+  txt('高认知 · 低收入陷阱', CX - 504, 505, 108, '#F7F3E9', { align: 'left', w: 900, ls: '6px', shadow: 'rgba(0,0,0,0.9)', shadowBlur: 32 });
+  ctx.restore();
+
+  if (dt < 0.045) { ctx.fillStyle = 'rgba(255,242,215,0.42)'; ctx.fillRect(0, 0, W, H); }
+}
+
+// ── CUTS 4–8 (montage_start_t -> hammer_start_t): 光纤灌入 + 0.7s 四连快门蒙太奇 + 急拉碎裂「同步错觉」 ──
+function drawMontageCard(idx, t) {
+  const configs = [
+    { title: '暴 富 神 话', sub: '26岁 A9  ·  单月变现百万', big: '+9,400%', col: '#F5C862', bg: '#1A150C', rot: -0.045, x: 660,  y: 430 },
+    { title: '同 辈 高 光', sub: '同龄人敲钟  ·  融资千万',   big: 'TOP 0.1%', col: '#7CC4FF', bg: '#0D1624', rot:  0.042, x: 1250, y: 420 },
+    { title: '华尔街播客',  sub: '硅谷 / 华尔街大佬闭门对谈', big: 'LIVE 声波', col: '#62DFBC', bg: '#0B1D18', rot: -0.035, x: 680,  y: 535 },
+    { title: '马斯克直播',  sub: '全球百万在线  ·  零时差围观', big: '同步在线', col: '#FF7868', bg: '#211012', rot:  0.038, x: 1235, y: 540 },
+  ];
+  const cf = configs[idx];
+  ctx.save();
+  ctx.translate(cf.x, cf.y); ctx.rotate(cf.rot);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.82)'; ctx.shadowBlur = 46; ctx.shadowOffsetY = 20;
+  rrect(-310, -175, 620, 350, 18, cf.bg, cf.col, 2.8);
+  ctx.restore();
+
+  // 卡片内部动态视觉元素
+  if (idx === 2) {
+    // 动态声波频谱条
+    for (let b = 0; b < 18; b++) {
+      const h = 22 + 54 * Math.abs(Math.sin(t * 9 + b * 0.7));
+      rrect(-230 + b * 27, -75 - h / 2, 16, h, 4, cf.col, null);
+    }
+  } else {
+    txt(cf.big, 0, -68, 72, cf.col, { sans: true, w: 900, shadow: cf.col, shadowBlur: 20 });
+  }
+  txt(cf.title, 0, 38, 52, '#FAF6EE', { w: 900, ls: '4px' });
+  txt(cf.sub,   0, 108, 22, 'rgba(245,240,230,0.75)', { sans: true, w: 600 });
+  ctx.restore();
+}
+
+function renderMontageAndIllusion(t) {
+  const ticks = C.montage_ticks;
+  const zoomOutT = C.zoom_out_t;
+  const illT = C.illusion_t;
+
+  ctx.fillStyle = PAT_DARK; ctx.fillRect(0, 0, W, H);
+
+  // 阶段 A (5.85s -> 7.81s): 高速光纤隧道强行灌入视线！
+  if (t < ticks[0]) {
+    const dt = t - C.montage_start_t;
+    const g = ctx.createRadialGradient(CX, 470, 20, CX, 470, 860);
+    g.addColorStop(0, 'rgba(92,175,255,0.32)'); g.addColorStop(1, 'rgba(0,0,0,0.85)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    const r = mulberry(77);
+    for (let i = 0; i < 44; i++) {
+      const ang = r() * Math.PI * 2;
+      const sp = 260 + r() * 520;
+      const d0 = ((dt * sp + r() * 600) % 900);
+      const d1 = d0 + 95 + r() * 110;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,118,104,0.55)' : 'rgba(130,205,255,0.55)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(ang) * d0, 470 + Math.sin(ang) * d0 * 0.62);
+      ctx.lineTo(CX + Math.cos(ang) * d1, 470 + Math.sin(ang) * d1 * 0.62);
+      ctx.stroke();
+    }
+    const sc = lerp(0.86, 1.12, clamp(dt / 1.9, 0, 1));
+    ctx.save(); ctx.translate(CX, 470); ctx.scale(sc, sc);
+    txt('算法每秒强行灌入视线', 0, 0, 82, '#F7F3E9', { w: 900, ls: '6px', shadow: 'rgba(0,0,0,0.9)', shadowBlur: 32 });
+    ctx.restore();
+    return;
+  }
+
+  // 阶段 B (7.81s -> 10.68s): 0.70s 单反快门 4 连特写跳切！每次切换直接 1.48x 特写怼脸！
+  // 阶段 C (10.68s -> 13.86s): 镜头猛然 3x 急拉（Whip Zoom-Out），4 张卡片缩进脆弱玻璃球 + 盖章「同步错觉」！
+  const inZoomOut = t >= zoomOutT;
+  const zoP = inZoomOut ? aeWhip(clamp((t - zoomOutT) / 0.44, 0, 1)) : 0;
+
+  let activeIdx = 0;
+  for (let i = 0; i < 4; i++) if (t >= ticks[i]) activeIdx = i;
+  const centres = [[660, 430], [1250, 420], [680, 535], [1235, 540]];
+  const [fx, fy] = centres[activeIdx];
+
+  const camScale = inZoomOut ? lerp(1.42, 0.74, zoP) : lerp(1.62, 1.40, clamp((t - ticks[activeIdx]) / 0.65, 0, 1));
+  const camX = inZoomOut ? lerp(fx, CX, zoP) : fx;
+  const camY = inZoomOut ? lerp(fy, 470, zoP) : fy;
+
+  const illDt = t - illT, shattered = illDt >= 0;
+  const sh = shattered ? 15 * Math.exp(-illDt * 11) : 0;
+
+  ctx.save();
+  ctx.translate(CX + Math.sin(t * 180) * sh, 475 + Math.cos(t * 210) * sh * 0.7);
+  ctx.scale(camScale, camScale);
+  ctx.translate(-camX, -camY);
+
+  for (let i = 0; i <= activeIdx; i++) drawMontageCard(i, t);
+  ctx.restore();
+
+  // 急拉后包裹四张卡的「全球前沿同步幻觉」薄玻璃泡
+  if (inZoomOut) {
+    ctx.save();
+    ctx.globalAlpha = zoP;
+    ctx.strokeStyle = shattered ? '#FF5E54' : 'rgba(145,212,255,0.68)';
+    ctx.lineWidth = 3;
+    if (shattered) ctx.setLineDash([18, 10]);
+    ctx.beginPath(); ctx.arc(CX, 475, 420, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    if (shattered) {
+      // 玻璃放射状裂纹 + 巨型朱砂印章「同步错觉」砸在正中央！
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,96,88,0.65)'; ctx.lineWidth = 2.4;
+      for (let k = 0; k < 9; k++) {
+        const a = k * 0.7 + 0.2;
+        ctx.beginPath(); ctx.moveTo(CX, 475); ctx.lineTo(CX + Math.cos(a) * 420, 475 + Math.sin(a) * 420); ctx.stroke();
+      }
+      const sp = spring(illDt, 310, 16);
+      ctx.translate(CX, 475); ctx.rotate(-0.10);
+      const sc = lerp(1.85, 1.0, clamp(sp, 0, 1.15)); ctx.scale(sc, sc);
+      rrect(-310, -86, 620, 172, 12, 'rgba(24,7,8,0.94)', '#FF5248', 5);
+      rrect(-296, -72, 592, 144, 8, null, '#FF5248', 1.8);
+      txt('同 步 错 觉', 0, 4, 96, '#FF5A50', { w: 900, ls: '10px', shadow: 'rgba(225,36,30,0.75)', shadowBlur: 28 });
+      ctx.restore();
+    }
+  }
+
+  // 每次单反快门按下的 2 帧白闪 + 取景框微闪！
+  for (const tk of ticks) {
+    if (t >= tk && t < tk + 0.045) {
+      ctx.fillStyle = 'rgba(255,255,255,0.46)'; ctx.fillRect(0, 0, W, H);
+    }
+  }
+  if (shattered && illDt < 0.045) {
+    ctx.fillStyle = 'rgba(255,75,65,0.52)'; ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ── CUTS 9–10 (hammer_start_t -> scissors_build_t): 三连断头台重击 + 万钧玄武岩「纹丝不动」！ ──
+function renderRealityHammers(t) {
+  const hTicks = C.hammer_ticks;
+  const rockDt = t - C.rock_slam_t;
+  const rockHit = rockDt >= 0;
+  const sh = rockHit ? 22 * Math.exp(-rockDt * 10) : 0;
+
+  ctx.fillStyle = PAT_DARK; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(Math.sin(t * 180) * sh, Math.cos(t * 215) * sh * 0.8);
+
+  // 工资 / 工作 / 机会 三道冰冷铁闸依次从顶部重砸而下！
+  const cols = [
+    { x: 400,  lab: '工 资', sub: '原地踏步', t0: hTicks[0] },
+    { x: 960,  lab: '工 作', sub: '通道锁死', t0: hTicks[1] },
+    { x: 1520, lab: '机 会', sub: '存量卡死', t0: hTicks[2] },
+  ];
+  cols.forEach(c => {
+    const p = aeExpoOut(clamp((t - c.t0) / 0.18, 0, 1));
+    if (p <= 0.01) return;
+    const y = lerp(-520, 170, p);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 38; ctx.shadowOffsetY = 18;
+    rrect(c.x - 235, y, 470, 560, 14, 'rgba(22,25,32,0.96)', 'rgba(180,190,208,0.34)', 2.2);
+    ctx.restore();
+    txt(c.lab, c.x, y + 102, 74, '#E8E4DA', { w: 900, ls: '8px' });
+    txt(c.sub, c.x, y + 485, 26, '#FF6B60', { sans: true, w: 700 });
+  });
+
+  // 万钧玄武岩横梁轰然砸穿全场：「纹 丝 不 动」！
+  if (rockHit) {
+    const sp = spring(rockDt, 320, 18);
+    const ry = lerp(-360, 345, clamp(sp, 0, 1.06));
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.92)'; ctx.shadowBlur = 75; ctx.shadowOffsetY = 32;
+    rrect(110, ry, W - 220, 270, 14, '#14171D', null);
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(110, ry, W - 220, 270, 14); ctx.clip();
+    ctx.fillStyle = PAT_STONE; ctx.fillRect(110, ry, W - 220, 270);
+    ctx.restore();
+    rrect(110, ry, W - 220, 270, 14, null, '#FF5E54', 3.2);
+
+    txt('纹  丝  不  动', CX, ry + 138, 128, '#FFF6EC', { w: 900, ls: '18px', shadow: 'rgba(225,38,32,0.85)', shadowBlur: 40 });
+  }
+  ctx.restore();
+
+  if (rockHit && rockDt < 0.05) {
+    ctx.fillStyle = 'rgba(255,82,72,0.48)'; ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ── CUT 11 & 12 (scissors_build_t -> TOTAL): 巨型剪刀差暴击 + 5.5x 钻缝急推「贰 · 结果偷渡」！ ──
+function renderScissorsAndCliffhanger(t) {
+  const whipT = C.whip_dossier_t;
+
+  // 若已越过钻缝中点，无缝切入第二章「结果偷渡」机密档案桌！
+  if (t >= whipT + 0.24) {
+    const dt = t - (whipT + 0.24);
+    const inP = aeExpoOut(clamp(dt / 0.38, 0, 1));
+    const stDt = t - C.stamp2_t;
+    const sh = stDt >= 0 ? 15 * Math.exp(-stDt * 11) : 0;
+
+    ctx.fillStyle = PAT_DARK; ctx.fillRect(0, 0, W, H);
+    const lamp = ctx.createRadialGradient(CX, 440, 40, CX, 480, 960);
+    lamp.addColorStop(0, 'rgba(245,208,142,0.20)'); lamp.addColorStop(1, 'rgba(0,0,0,0.75)');
+    ctx.fillStyle = lamp; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(CX + Math.sin(t * 175) * sh, 472 + Math.cos(t * 205) * sh * 0.7);
+    const sc = lerp(0.58, 1.0, inP);
+    ctx.scale(sc, sc);
+    ctx.rotate(lerp(0.09, -0.022, inP));
+
+    const cw = 1180, ch = 560;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.82)'; ctx.shadowBlur = 72; ctx.shadowOffsetY = 34;
+    rrect(-cw / 2, -ch / 2, cw, ch, 10, '#181614', null);
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 10); ctx.clip();
+    ctx.fillStyle = PAT_PAPER; ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+    ctx.restore();
+
+    txt('互 联 网 爆 款 成 功 学  ·  底 层 归 因 档 案', 0, -188, 26, 'rgba(32,28,24,0.68)', { sans: true, w: 700, ls: '4px' });
+    // 三行被黑墨预涂抹的悬念条
+    ['时代红利  ████████████', '隐蔽资源  ██████████', '偶然运气  ████████'].forEach((s, i) => {
+      txt(s, -190, -82 + i * 78, 32, '#231F1C', { align: 'center', sans: true, w: 800 });
+    });
+
+    if (stDt >= 0) {
+      const sp = spring(stDt, 310, 16);
+      ctx.save(); ctx.translate(215, 48); ctx.rotate(-0.13);
+      const s2 = lerp(1.9, 1.0, clamp(sp, 0, 1.15)); ctx.scale(s2, s2);
+      rrect(-275, -78, 550, 156, 10, 'rgba(248,241,226,0.90)', '#B82420', 5.5);
+      rrect(-262, -65, 524, 130, 6, null, '#B82420', 1.8);
+      txt('贰 · 结果偷渡', 0, 4, 74, '#B82420', { w: 900, ls: '6px' });
+      ctx.restore();
+    }
+    ctx.restore();
+    if (stDt >= 0 && stDt < 0.045) { ctx.fillStyle = 'rgba(255,80,70,0.44)'; ctx.fillRect(0, 0, W, H); }
+    return;
+  }
+
+  // Cut 11: 全屏高张力剪刀差暴击 + 5.5x 钻缝急推！
+  const dt = t - C.scissors_build_t;
+  const openP = aeExpoOut(clamp(dt / 1.45, 0, 1));
+  const slamDt = t - C.scissor_slam_t;
+  const slammed = slamDt >= 0;
+  const whip = aeWhip(clamp((t - (whipT - 0.22)) / 0.48, 0, 1));
+  const sh = slammed ? 18 * Math.exp(-slamDt * 11) : 0;
+
+  ctx.fillStyle = PAT_DARK; ctx.fillRect(0, 0, W, H);
+  const bg = ctx.createRadialGradient(1220, 460, 40, 1120, 460, 980);
+  bg.addColorStop(0, slammed ? 'rgba(230,52,46,0.34)' : 'rgba(78,152,238,0.22)');
+  bg.addColorStop(1, 'rgba(0,0,0,0.78)');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  const pivX = 230, pivY = 695, endX = 1740;
+  const topY = lerp(pivY, 165, openP), botY = 708;
+
+  ctx.save();
+  ctx.translate(CX + Math.sin(t * 180) * sh, CY + Math.cos(t * 210) * sh * 0.7);
+  ctx.rotate(lerp(0, -0.10, whip));
+  const z = lerp(1.0, 5.6, whip);
+  ctx.scale(z, z);
+  ctx.translate(-lerp(CX, 1260, whip), -lerp(CY, 465, whip));
+
+  // 血红撕裂楔形区
+  const wg = ctx.createLinearGradient(pivX, 0, endX, 0);
+  wg.addColorStop(0, 'rgba(220,46,42,0.04)');
+  wg.addColorStop(0.45, 'rgba(228,54,48,0.30)');
+  wg.addColorStop(1, slammed ? 'rgba(242,58,52,0.68)' : 'rgba(228,54,48,0.48)');
+  ctx.fillStyle = wg;
+  ctx.beginPath();
+  ctx.moveTo(pivX, pivY); ctx.quadraticCurveTo(960, lerp(pivY, topY, 0.58), endX, topY);
+  ctx.lineTo(endX, botY); ctx.closePath(); ctx.fill();
+
+  // 下刃：玄武岩重梁
+  ctx.fillStyle = '#4A505C';
+  ctx.beginPath(); ctx.moveTo(90, pivY - 5); ctx.lineTo(endX, botY - 6); ctx.lineTo(endX, botY + 11); ctx.lineTo(90, pivY + 10); ctx.closePath(); ctx.fill();
+
+  // 上刃：极亮冰蓝铂金锋刃
+  ctx.save();
+  ctx.strokeStyle = '#B8E0FF'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.shadowColor = '#58B2FF'; ctx.shadowBlur = 28;
+  ctx.beginPath(); ctx.moveTo(90, pivY + 2); ctx.lineTo(pivX, pivY); ctx.quadraticCurveTo(960, lerp(pivY, topY, 0.58), endX, topY); ctx.stroke();
+  ctx.restore();
+
+  // 黄铜枢轴
+  const br = ctx.createRadialGradient(pivX - 5, pivY - 5, 2, pivX, pivY, 24);
+  br.addColorStop(0, '#FFF1C7'); br.addColorStop(0.55, '#CFA356'); br.addColorStop(1, '#543C16');
+  ctx.beginPath(); ctx.arc(pivX, pivY, 23, 0, Math.PI * 2); ctx.fillStyle = br; ctx.fill();
+
+  txt('认知一路狂飙 ↑', endX - 16, topY - 46, 34, '#BCE2FF', { align: 'right', w: 800 });
+  txt('现实死死卡住',   endX - 16, botY + 48, 30, 'rgba(242,236,226,0.78)', { align: 'right', sans: true, w: 700 });
+
+  if (slammed) {
+    const sp = spring(slamDt, 310, 16);
+    const sc = lerp(1.65, 1.0, clamp(sp, 0, 1.15));
+    ctx.save(); ctx.translate(1240, 486); ctx.scale(sc, sc);
+    txt('剪 刀 差', 0, 0, 142, '#FFF7EE', { w: 900, ls: '14px', shadow: 'rgba(220,24,20,0.92)', shadowBlur: 48 });
+    ctx.restore();
+  }
+  ctx.restore();
+
+  if (slammed && slamDt < 0.05) {
+    ctx.fillStyle = 'rgba(255,78,68,0.52)'; ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function drawInstant(t) {
+  if (t < C.ch_sil0) {
+    renderColdOpen(t);
+  } else if (t < C.montage_start_t) {
+    renderChapterSlam(t);
+  } else if (t < C.hammer_start_t) {
+    renderMontageAndIllusion(t);
+  } else if (t < C.scissors_build_t) {
+    renderRealityHammers(t);
+  } else {
+    renderScissorsAndCliffhanger(t);
+  }
+  const v = ctx.createRadialGradient(CX, CY, 520, CX, CY, 1180);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.48)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+function isFast(t) {
+  const hotPoints = [
+    0.12, C.lost_slam_t, C.chapter_t, C.zoom_out_t, C.illusion_t,
+    C.rock_slam_t, C.scissor_slam_t, C.whip_dossier_t, C.stamp2_t,
+    ...C.montage_ticks, ...C.hammer_ticks
+  ];
+  return hotPoints.some(p => Math.abs(t - p) < 0.20);
+}
+
+window.renderFrame = function (tIn) {
+  const t = clamp(Number(tIn) || 0, 0, TOTAL);
+  if (!isFast(t)) {
+    drawInstant(t);
+    outCtx.globalAlpha = 1;
+    outCtx.drawImage(cv, 0, 0);
+    return;
+  }
+  const samples = 6, shutter = (1 / 60) * 0.88;
+  outCtx.fillStyle = '#050608'; outCtx.fillRect(0, 0, W, H);
+  for (let i = 0; i < samples; i++) {
+    const off = ((i + 0.5) / samples - 0.5) * shutter;
+    drawInstant(clamp(t + off, 0, TOTAL));
+    outCtx.globalAlpha = 1 / (i + 1);
+    outCtx.drawImage(cv, 0, 0);
+  }
+  outCtx.globalAlpha = 1;
+};
+
+document.fonts.ready.then(() => {
+  window.renderFrame(0);
+  window.__ready = true;
+});
+</script>
+</body>
+</html>

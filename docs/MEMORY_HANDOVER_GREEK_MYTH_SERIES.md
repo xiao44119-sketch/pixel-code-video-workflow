@@ -57,7 +57,7 @@
 ## 四、 声音工程：Fish Audio 骁清Finn 专属克隆规范
 
 - **API 端点**：`https://api.fish.audio/v1/tts`
-- **API Key**：`sk-fish-4GPT3tSw1c0YN-rxK0jZiHDbpcAHIAAZlndZSbPyEB4`
+- **API Key**：`<FISH_AUDIO_API_KEY>`
 - **专属 Voice ID**：`db0639bd49fd407e9845829ee044cfa4`
 - **锁定模型**：`s2.1-pro-free`（重要：请求 Header 必须携带 `"model": "s2.1-pro-free"`，否则会撞付费报错）
 - **超参数**：`temperature: 0.6`, `top_p: 0.72`, `repetition_penalty: 1.2`

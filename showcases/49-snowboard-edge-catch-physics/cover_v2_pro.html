@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { overflow: hidden; background: #07090D; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// =============================================================================
+// 抖音 #Vibe知识大赏 头部爆款级网感封面引擎（对标 @肖三川川川 48.1w / @lwanau 62w）
+// 核心美学铁律：
+// 1. 0 卡片框、0 胶囊标签、0 01/02/03 列表、0 火柴人 —— 彻底消灭 PPT/AI 人机味！
+// 2. 100% 全出血真 3D 透视数学曲面：60×44 阿尔卑斯雪坡地形网格 + 真实投影刻滑弧线 + 卡刃爆裂雪晶粒子
+// 3. 极简克制大字报悬念标题（10 字以内核心钩子 + 1 行呼吸感副标），小图缩略图 0.5 秒锁眼！
+// =============================================================================
+const params = new URLSearchParams(location.search);
+const MODE = params.get('mode') || '9x16';
+const isWide = MODE === '16x9';
+const W = isWide ? 1920 : 1080;
+const H = isWide ? 1080 : 1920;
+
+const cv = document.getElementById('c');
+cv.width = W * 2;
+cv.height = H * 2;
+cv.style.width = W + 'px';
+cv.style.height = H + 'px';
+const ctx = cv.getContext('2d');
+ctx.scale(2, 2);
+
+const SERIF = '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif';
+const SANS  = '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif';
+const MONO  = '"SF Mono", Menlo, monospace';
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp  = (a, b, t) => a + (b - a) * t;
+
+function txt(str, x, y, size, col, opt = {}) {
+  ctx.save();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  const fam = opt.mono ? MONO : (opt.sans ? SANS : SERIF);
+  ctx.font = `${opt.w || 700} ${size}px ${fam}`;
+  ctx.fillStyle = col;
+  ctx.textAlign = opt.align || 'center';
+  ctx.textBaseline = opt.base || 'middle';
+  if (opt.ls) ctx.letterSpacing = opt.ls;
+  if (opt.alpha !== undefined) ctx.globalAlpha *= opt.alpha;
+  if (opt.glow) { ctx.shadowColor = opt.glow; ctx.shadowBlur = opt.glowBlur || 28; }
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+// ── 1. 深邃黑金/极地暮色画廊底幕（绝非死黑，带极其克制的暖金与冰蓝双极氛围光） ──
+ctx.fillStyle = '#07090D';
+ctx.fillRect(0, 0, W, H);
+
+const cx = W * 0.5;
+const cy = isWide ? H * 0.54 : H * 0.52;
+
+// 主暖金/琥珀光晕（围绕卡刃引爆核心）
+const gWarm = ctx.createRadialGradient(
+  isWide ? W * 0.54 : W * 0.52,
+  isWide ? H * 0.50 : H * 0.49,
+  20,
+  isWide ? W * 0.54 : W * 0.52,
+  isWide ? H * 0.50 : H * 0.49,
+  isWide ? 760 : 620
+);
+gWarm.addColorStop(0, 'rgba(240,140,65,0.22)');
+gWarm.addColorStop(0.42, 'rgba(210,162,88,0.10)');
+gWarm.addColorStop(1, 'rgba(0,0,0,0)');
+ctx.fillStyle = gWarm; ctx.fillRect(0, 0, W, H);
+
+// 远景冰川蓝冷光（塑造冷暖高级电影反差！）
+const gCool = ctx.createRadialGradient(
+  isWide ? W * 0.25 : W * 0.22,
+  isWide ? H * 0.65 : H * 0.64,
+  30,
+  isWide ? W * 0.25 : W * 0.22,
+  isWide ? H * 0.65 : H * 0.64,
+  isWide ? 820 : 680
+);
+gCool.addColorStop(0, 'rgba(56,178,248,0.22)');
+gCool.addColorStop(0.5, 'rgba(26,92,158,0.08)');
+gCool.addColorStop(1, 'rgba(0,0,0,0)');
+ctx.fillStyle = gCool; ctx.fillRect(0, 0, W, H);
+
+// ── 2. 真 3D 透视数学引擎：高起伏阿尔卑斯雪坡地形曲面网格（对标肖三川 48.1万赞！） ──
+function terrainZ(u, v) {
+  // 雄伟陡峭的阿尔卑斯雪山主坡 + 两侧壮阔立体山脊峰谷（高落差 3D 纵深，小图缩略图一眼震撼！）
+  const slope = -0.82 * v;
+  const peakL = 0.56 * Math.exp(-((u + 0.58) * (u + 0.58) * 2.1 + (v + 0.50) * (v + 0.50) * 1.9));
+  const peakR = 0.44 * Math.exp(-((u - 0.62) * (u - 0.62) * 2.0 + (v + 0.15) * (v + 0.15) * 2.0));
+  const valley = -0.18 * Math.exp(-((u - 0.05) * (u - 0.05) * 3.2 + (v - 0.25) * (v - 0.25) * 2.2));
+  const wave = 0.09 * Math.sin(u * 2.8) * Math.cos(v * 2.2);
+  return slope + peakL + peakR + valley + wave;
+}
+
+// 3D -> 2D 俯视长焦电影透视投影（更高俯角，让整个 3D 网格山脉铺满画面黄金区！）
+const yaw = isWide ? -0.52 : -0.46;
+const pitch = isWide ? 0.72 : 0.78;
+const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+const cpitch = Math.cos(pitch), spitch = Math.sin(pitch);
+
+function project(u, v, zOff = 0) {
+  const z = terrainZ(u, v) + zOff;
+  const x1 = u * cyaw - v * syaw;
+  const y1 = u * syaw + v * cyaw;
+  const y2 = y1 * cpitch - z * spitch;
+  const z2 = y1 * spitch + z * cpitch;
+  const camD = 3.25;
+  const persp = camD / (camD + y2 * 0.65);
+  const scale = isWide ? 790 : 660;
+  const ox = isWide ? W * 0.50 : W * 0.50;
+  const oy = isWide ? H * 0.60 : H * 0.55;
+  return {
+    x: ox + x1 * scale * persp,
+    y: oy - z2 * scale * persp,
+    p: persp,
+    depth: y2,
+    z
+  };
+}
+
+// 绘制 3D 地形网格（高可见度冷暖双极色彩：左侧冰川青高坡 -> 中央日照金 -> 右侧卡刃炽红！）
+const NU = 48, NV = 46;
+ctx.save();
+// 先铺一层极其柔和的 3D 山脊内部暗色容积剪影，突出空间立体感！
+for (let j = 0; j < NV; j += 2) {
+  const v = -1 + (2 * j) / NV;
+  ctx.beginPath();
+  for (let i = 0; i <= NU; i++) {
+    const u = -1 + (2 * i) / NU;
+    const pt = project(u, v);
+    if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+  }
+  const edgeFade = 1 - Math.pow(Math.abs(v), 2.3) * 0.72;
+  const isMajor = j % 6 === 0;
+  const gLine = ctx.createLinearGradient(W * 0.05, 0, W * 0.95, 0);
+  gLine.addColorStop(0.05, `rgba(68,192,255,${(edgeFade * (isMajor ? 0.54 : 0.24)).toFixed(3)})`);
+  gLine.addColorStop(0.50, `rgba(246,200,108,${(edgeFade * (isMajor ? 0.58 : 0.28)).toFixed(3)})`);
+  gLine.addColorStop(0.95, `rgba(255,96,68,${(edgeFade * (isMajor ? 0.50 : 0.22)).toFixed(3)})`);
+  ctx.strokeStyle = gLine;
+  ctx.lineWidth = isMajor ? 1.65 : 0.90;
+  ctx.stroke();
+}
+
+// 纵向滚落线网格
+for (let i = 0; i <= NU; i += 2) {
+  const u = -1 + (2 * i) / NU;
+  ctx.beginPath();
+  for (let j = 0; j <= NV; j++) {
+    const v = -1 + (2 * j) / NV;
+    const pt = project(u, v);
+    if (j === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+  }
+  const edgeFade = 1 - Math.pow(Math.abs(u), 2.1) * 0.68;
+  const isMajor = i % 6 === 0;
+  const hueCol = u < -0.05 ? '72,195,255' : (u < 0.35 ? '246,204,116' : '255,104,72');
+  ctx.strokeStyle = `rgba(${hueCol},${(edgeFade * (isMajor ? 0.48 : 0.20)).toFixed(3)})`;
+  ctx.lineWidth = isMajor ? 1.55 : 0.85;
+  ctx.stroke();
+}
+ctx.restore();
+
+// ── 3. 投射在 3D 地形表面的「黄金 S 弯走刃轨道」+「红色卡刃爆炸支点」 ──────────
+// 优雅的刻滑 S 曲线点集
+const sPts = [];
+for (let k = 0; k <= 120; k++) {
+  const t = k / 120;
+  const v = lerp(-0.88, 0.88, t);
+  const u = 0.46 * Math.sin(t * Math.PI * 2.05 - 0.55) + 0.05;
+  sPts.push({ u, v, pt: project(u, v, 0.015) });
+}
+
+// 3a. 投射在雪坡上的 3D 侧切圆弧辅助圆（极克制几何圆规线，像瑞士腕表蓝图！）
+const pivotIdx = 62; // 换刃中立/卡刃高潮焦点的 3D 坐标
+const piv = sPts[pivotIdx];
+ctx.save();
+ctx.strokeStyle = 'rgba(245,204,116,0.34)';
+ctx.lineWidth = 1.4;
+ctx.setLineDash([6, 6]);
+for (const rad of [0.24, 0.44]) {
+  ctx.beginPath();
+  for (let a = 0; a <= 72; a++) {
+    const ang = (a / 72) * Math.PI * 2;
+    const cp = project(piv.u + Math.cos(ang) * rad, piv.v + Math.sin(ang) * rad, 0.012);
+    if (a === 0) ctx.moveTo(cp.x, cp.y); else ctx.lineTo(cp.x, cp.y);
+  }
+  ctx.stroke();
+}
+ctx.setLineDash([]);
+ctx.restore();
+
+// 3b. 滚落线（Fall Line）穿透切线（冰川青激光细线，从山顶直刺谷底！）
+ctx.save();
+const fl0 = project(piv.u, -0.92, 0.018);
+const fl1 = project(piv.u,  0.94, 0.018);
+const flG = ctx.createLinearGradient(fl0.x, fl0.y, fl1.x, fl1.y);
+flG.addColorStop(0, 'rgba(56,189,248,0)');
+flG.addColorStop(0.5, 'rgba(56,189,248,0.88)');
+flG.addColorStop(1, 'rgba(56,189,248,0.12)');
+ctx.strokeStyle = flG; ctx.lineWidth = 2.6;
+ctx.shadowColor = '#38BDF8'; ctx.shadowBlur = 16;
+ctx.beginPath();
+for (let k = 0; k <= 40; k++) {
+  const pt = project(piv.u, lerp(-0.92, 0.94, k / 40), 0.018);
+  if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+}
+ctx.stroke();
+ctx.restore();
+
+// 3c. 黄金走刃 S 弯主轨迹（发光铂金-暖金丝绸刀锋轨！）
+ctx.save();
+ctx.lineCap = 'round';
+// 外光晕
+ctx.strokeStyle = 'rgba(246,196,92,0.28)'; ctx.lineWidth = 14;
+ctx.beginPath();
+sPts.forEach((p, i) => i ? ctx.lineTo(p.pt.x, p.pt.y) : ctx.moveTo(p.pt.x, p.pt.y));
+ctx.stroke();
+// 核心锐利金白轨迹（后半段丝滑走刃，中段交汇处变炽热朱红警示！）
+for (let i = 1; i < sPts.length; i++) {
+  const distPivot = Math.abs(i - pivotIdx);
+  const hot = clamp(1 - distPivot / 18, 0, 1);
+  const rC = Math.round(lerp(110, 255, hot > 0.1 ? 0.5 + 0.5 * hot : (i / sPts.length)));
+  const gC = Math.round(lerp(220, 88, hot));
+  const bC = Math.round(lerp(255, 58, hot));
+  ctx.strokeStyle = `rgb(${rC},${gC},${bC})`;
+  ctx.lineWidth = lerp(3.4, 6.2, hot);
+  ctx.shadowColor = hot > 0.3 ? '#FF5436' : '#F6C864';
+  ctx.shadowBlur = hot > 0.3 ? 24 : 14;
+  ctx.beginPath();
+  ctx.moveTo(sPts[i - 1].pt.x, sPts[i - 1].pt.y);
+  ctx.lineTo(sPts[i].pt.x, sPts[i].pt.y);
+  ctx.stroke();
+}
+ctx.restore();
+
+// 3d. 在卡刃焦点处绘制雕塑感「立刃雪板切片 + 翻转力矩光环 + 3D 飞溅雪晶粒子」！
+const px = piv.pt.x, py = piv.pt.y;
+const nextPt = sPts[pivotIdx + 3].pt;
+const boardAng = Math.atan2(nextPt.y - py, nextPt.x - px);
+
+// 爆发雪晶粒子流（向斜上方喷薄而出的雪浪 Rooster Tail，一眼看懂雪板切雪飞溅！）
+const rng = mulberry(4207);
+for (let k = 0; k < 210; k++) {
+  const spread = (rng() - 0.5) * 1.15;
+  const ang = -Math.PI * 0.68 + spread;
+  const dist = Math.pow(rng(), 0.74) * (isWide ? 250 : 215);
+  const x = px + Math.cos(ang) * dist;
+  const y = py + Math.sin(ang) * dist * 0.85;
+  const rad = 1.0 + rng() * 3.6;
+  const isHot = rng() < 0.34;
+  const a = (1 - dist / 260) * (0.40 + rng() * 0.60);
+  ctx.fillStyle = isHot ? `rgba(255,112,76,${a.toFixed(3)})` : `rgba(235,246,255,${a.toFixed(3)})`;
+  ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+}
+
+// 卡刃瞬间垂直向上的「翻转力矩光弧 τ = F·h」
+ctx.save();
+ctx.strokeStyle = '#FF5A3C'; ctx.lineWidth = 3.4; ctx.shadowColor = '#FF5436'; ctx.shadowBlur = 22;
+ctx.beginPath();
+ctx.arc(px, py - 10, isWide ? 108 : 98, -Math.PI * 0.88, -Math.PI * 0.18);
+ctx.stroke();
+// 极简发光单板雕塑片
+ctx.translate(px, py); ctx.rotate(boardAng);
+ctx.shadowColor = '#FF5436'; ctx.shadowBlur = 28;
+ctx.fillStyle = '#0D1520';
+ctx.strokeStyle = '#FFF1C7'; ctx.lineWidth = 2.6;
+ctx.beginPath(); ctx.roundRect(-64, -15, 128, 30, 14); ctx.fill(); ctx.stroke();
+// 下坡炽红钢刃发光边
+ctx.strokeStyle = '#FF5436'; ctx.lineWidth = 4.5;
+ctx.beginPath(); ctx.moveTo(-48, 15); ctx.lineTo(48, 15); ctx.stroke();
+ctx.restore();
+
+// 重心高光金球（悬浮于雪板正上方，与支点连一条细金色虚线力臂）
+const comX = px + (isWide ? 46 : 38), comY = py - (isWide ? 116 : 110);
+ctx.save();
+ctx.strokeStyle = 'rgba(246,204,112,0.72)'; ctx.lineWidth = 1.9; ctx.setLineDash([5, 5]);
+ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(comX, comY); ctx.stroke();
+ctx.setLineDash([]);
+ctx.shadowColor = '#F5C75D'; ctx.shadowBlur = 32;
+ctx.fillStyle = '#FFF3CE'; ctx.beginPath(); ctx.arc(comX, comY, 12, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+
+// 极克制微距数学注记（绝不触碰金球！零 ASCII 下划线，纯博物馆级印刷符号！）
+txt('τ = F · h', comX + 28, comY - 4, isWide ? 26 : 24, '#FF7D5E', { align: 'left', mono: true, w: 600, alpha: 0.95, glow: 'rgba(255,84,54,0.45)', glowBlur: 14 });
+txt('R = R₀ · cos θ', px - (isWide ? 275 : 225), py + (isWide ? 156 : 148), isWide ? 25 : 23, 'rgba(246,216,146,0.92)', { mono: true, w: 600 });
+txt('滚落线 ↓', fl1.x + (isWide ? 58 : 46), fl1.y - 24, isWide ? 22 : 20, 'rgba(125,211,252,0.88)', { sans: true, w: 600 });
+
+// ── 4. 电影海报级极简排版（0 框线、0 胶囊、0 列表！全图只说一句直击灵魂的话！） ──
+// 顶部轻微暗晕托住主标题，丝毫不遮 3D 山体
+const topVeil = ctx.createLinearGradient(0, 0, 0, isWide ? 340 : 620);
+topVeil.addColorStop(0, 'rgba(6,8,12,0.82)');
+topVeil.addColorStop(1, 'rgba(6,8,12,0)');
+ctx.fillStyle = topVeil; ctx.fillRect(0, 0, W, isWide ? 340 : 620);
+
+if (isWide) {
+  // 16:9 抖音精选 / 搜索流 / B站 电影级海报排版（对标 @肖三川川川 + @lwanau）
+  txt('单 板 滑 雪 物 理 模 型', cx, 108, 22, 'rgba(244,208,132,0.78)', { sans: true, w: 600, ls: '10px' });
+
+  // 单行核爆主标题，双色精准点睛「总卡刃」
+  const t1 = '为什么你换刃', t2 = '总卡刃？';
+  ctx.font = `900 116px ${SERIF}`;
+  const w1 = ctx.measureText(t1).width, w2 = ctx.measureText(t2).width;
+  const sx = cx - (w1 + w2) / 2;
+  txt(t1, sx, 206, 116, '#F7F3EA', { align: 'left', w: 900, glow: 'rgba(0,0,0,0.85)', glowBlur: 32 });
+  txt(t2, sx + w1, 206, 116, '#FF5C3E', { align: 'left', w: 900, glow: 'rgba(255,72,46,0.62)', glowBlur: 36 });
+
+  // 底部极简一行悬念金句（无框、无图标、纯电影落版感）
+  const botVeil = ctx.createLinearGradient(0, H - 240, 0, H);
+  botVeil.addColorStop(0, 'rgba(6,8,12,0)'); botVeil.addColorStop(1, 'rgba(6,8,12,0.88)');
+  ctx.fillStyle = botVeil; ctx.fillRect(0, H - 240, W, 240);
+  txt('不是胆子小，是你的雪板没对齐这条线', cx, H - 104, 34, 'rgba(246,236,214,0.90)', { w: 700, ls: '3px', glow: 'rgba(0,0,0,0.9)', glowBlur: 20 });
+} else {
+  // 9:16 抖音个人主页 / 推荐流 杂志大片海报排版（确保中央 3:4 裁剪框完美构图！）
+  txt('单 板 物 理  ·  卡 刃 的 形 状', cx, 266, 26, 'rgba(244,208,132,0.82)', { sans: true, w: 600, ls: '7px' });
+
+  txt('换刃为什么', cx, 398, 128, '#F7F3EA', { w: 900, ls: '4px', glow: 'rgba(0,0,0,0.85)', glowBlur: 32 });
+  txt('总卡刃？',   cx, 542, 146, '#FF5C3E', { w: 900, ls: '8px', glow: 'rgba(255,72,46,0.65)', glowBlur: 38 });
+
+  // 下方留白处只有一句直戳灵魂的电影字幕式金句（彻底砍掉 01/02/03 卡片！）
+  const botVeil = ctx.createLinearGradient(0, H - 520, 0, H);
+  botVeil.addColorStop(0, 'rgba(6,8,12,0)'); botVeil.addColorStop(1, 'rgba(6,8,12,0.90)');
+  ctx.fillStyle = botVeil; ctx.fillRect(0, H - 520, W, 520);
+
+  txt('不是胆子小', cx, 1470, 52, 'rgba(246,240,228,0.88)', { w: 800, ls: '4px' });
+  txt('是雪板没对齐这条线', cx, 1554, 62, '#F7D78A', { w: 900, ls: '4px', glow: 'rgba(240,192,96,0.45)', glowBlur: 26 });
+  txt('一套 3D 物理模型  ·  2 分钟彻底看懂', cx, 1656, 26, 'rgba(205,222,238,0.68)', { sans: true, w: 500, ls: '2px' });
+}
+
+// ── 5. 极细腻 35mm 胶片有机微颗粒（彻底消除数码塑料感！） ─────────────────────
+const grC = document.createElement('canvas'); grC.width = 256; grC.height = 256;
+const gCtx = grC.getContext('2d');
+const im = gCtx.createImageData(256, 256);
+const grR = mulberry(9911);
+for (let i = 0; i < im.data.length; i += 4) {
+  const v = (grR() * 255) | 0;
+  im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+  im.data[i + 3] = 11; // 极其克制的 4% 胶片微粒
+}
+gCtx.putImageData(im, 0, 0);
+ctx.fillStyle = ctx.createPattern(grC, 'repeat');
+ctx.fillRect(0, 0, W, H);
+
+// 柔和暗角收拢视线
+const vig = ctx.createRadialGradient(cx, cy, Math.min(W, H) * 0.34, cx, cy, Math.max(W, H) * 0.78);
+vig.addColorStop(0, 'rgba(0,0,0,0)');
+vig.addColorStop(1, 'rgba(4,6,10,0.58)');
+ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+
+window.__coverReady = true;
+</script>
+</body>
+</html>
