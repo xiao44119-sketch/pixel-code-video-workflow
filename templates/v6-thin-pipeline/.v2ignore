@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+.venv/
+venv/
+.env
+.env.*
+assets/scratch/
+.DS_Store
+*.v2tmp

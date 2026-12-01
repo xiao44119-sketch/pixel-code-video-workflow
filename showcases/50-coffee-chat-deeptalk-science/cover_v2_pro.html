@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { overflow: hidden; background: #090604; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// =============================================================================
+// #Vibe知识大赏 爆款网感封面 —— 《为什么都在约 Coffee Chat？》
+// 零卡片框、零胶囊标签、零 01/02/03 列表、零火柴人
+// 全出血真 3D 透视脑间同步波曲面 + 实体白瓷双咖啡杯 + 午后丁达尔琥珀光束 + 35mm 胶片颗粒
+// =============================================================================
+const params = new URLSearchParams(location.search);
+const MODE = params.get('mode') || '16x9';
+const isWide = MODE === '16x9';
+const W = isWide ? 1920 : 1080;
+const H = isWide ? 1080 : 1920;
+
+const cv = document.getElementById('c');
+cv.width = W * 2;
+cv.height = H * 2;
+cv.style.width = W + 'px';
+cv.style.height = H + 'px';
+const ctx = cv.getContext('2d');
+ctx.scale(2, 2);
+
+const SERIF = '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif';
+const SANS  = '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif';
+const MONO  = '"SF Mono", Menlo, monospace';
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp  = (a, b, t) => a + (b - a) * t;
+
+function txt(str, x, y, size, col, opt = {}) {
+  ctx.save();
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  const fam = opt.mono ? MONO : (opt.sans ? SANS : SERIF);
+  ctx.font = `${opt.w || 700} ${size}px ${fam}`;
+  ctx.fillStyle = col;
+  ctx.textAlign = opt.align || 'center';
+  ctx.textBaseline = opt.base || 'middle';
+  if (opt.ls) ctx.letterSpacing = opt.ls;
+  if (opt.alpha !== undefined) ctx.globalAlpha *= opt.alpha;
+  if (opt.glow) { ctx.shadowColor = opt.glow; ctx.shadowBlur = opt.glowBlur || 30; }
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+// 1. Deep Espresso Gallery Backdrop + Dual Warm Amber / Subtle Ice-Teal Depth Aura
+ctx.fillStyle = '#090604';
+ctx.fillRect(0, 0, W, H);
+
+const gAmber = ctx.createRadialGradient(W * 0.50, isWide ? H * 0.62 : H * 0.56, 30, W * 0.50, isWide ? H * 0.60 : H * 0.56, isWide ? 860 : 680);
+gAmber.addColorStop(0.0, 'rgba(244, 166, 68, 0.34)');
+gAmber.addColorStop(0.45, 'rgba(166, 86, 28, 0.16)');
+gAmber.addColorStop(1.0, 'rgba(9, 6, 4, 0)');
+ctx.fillStyle = gAmber;
+ctx.fillRect(0, 0, W, H);
+
+const gTeal = ctx.createRadialGradient(isWide ? W * 0.80 : W * 0.78, isWide ? H * 0.44 : H * 0.48, 20, isWide ? W * 0.78 : W * 0.78, isWide ? H * 0.44 : H * 0.48, 520);
+gTeal.addColorStop(0, 'rgba(98, 198, 208, 0.14)');
+gTeal.addColorStop(1, 'rgba(0,0,0,0)');
+ctx.fillStyle = gTeal;
+ctx.fillRect(0, 0, W, H);
+
+// 2. Full-Bleed 3D Perspective Wave-Interference & Cognitive Resonance Surface (58x36)
+function waveSurfaceZ(u, v) {
+  // Two point wave sources (left cup u=0.26, right cup u=0.74) interfering into a central golden standing bridge!
+  const d1 = Math.hypot((u - 0.24) * 1.45, (v - 0.56) * 1.15);
+  const d2 = Math.hypot((u - 0.76) * 1.45, (v - 0.56) * 1.15);
+  const w1 = Math.cos(d1 * 19.0) * Math.exp(-d1 * 1.75);
+  const w2 = Math.cos(d2 * 19.0) * Math.exp(-d2 * 1.75);
+  const bridge = 0.62 * Math.exp(-((v - 0.52) ** 2 / 0.018)) * Math.sin(clamp((u - 0.18) / 0.64, 0, 1) * Math.PI);
+  return (w1 + w2) * 0.78 + bridge;
+}
+
+function project3D(u, v, h) {
+  const spanX = isWide ? 1860 : 1240;
+  const spanZ = isWide ? 1120 : 1220;
+  const x3 = (u - 0.5) * spanX;
+  const z3 = (v - 0.5) * spanZ + 1220;
+  const y3 = -h * (isWide ? 132 : 124) + (isWide ? 240 : 250);
+  const fov = 1120;
+  const sc = fov / Math.max(220, z3);
+  return {
+    x: W * 0.5 + x3 * sc,
+    y: (isWide ? H * 0.56 : H * 0.54) + y3 * sc * 0.74 - (v - 0.5) * (isWide ? 175 : 220),
+    sc,
+  };
+}
+
+const NX = 62, NZ = 36;
+ctx.save();
+// Longitudinal contour ribbons
+for (let iz = 0; iz <= NZ; iz++) {
+  const v = iz / NZ;
+  ctx.beginPath();
+  for (let ix = 0; ix <= NX; ix++) {
+    const u = ix / NX;
+    const pt = project3D(u, v, waveSurfaceZ(u, v));
+    if (ix === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+  }
+  const midGlow = Math.exp(-((v - 0.52) ** 2) / 0.045);
+  const al = 0.08 + midGlow * 0.40;
+  ctx.strokeStyle = `rgba(${Math.round(lerp(185, 255, midGlow))}, ${Math.round(lerp(136, 212, midGlow))}, ${Math.round(lerp(88, 128, midGlow))}, ${al.toFixed(3)})`;
+  ctx.lineWidth = 0.9 + midGlow * 1.3;
+  ctx.stroke();
+}
+// Cross contour ribs
+for (let ix = 0; ix <= NX; ix += 2) {
+  const u = ix / NX;
+  ctx.beginPath();
+  for (let iz = 0; iz <= NZ; iz++) {
+    const v = iz / NZ;
+    const pt = project3D(u, v, waveSurfaceZ(u, v));
+    if (iz === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+  }
+  const edgeFade = Math.sin(u * Math.PI);
+  ctx.strokeStyle = `rgba(242, 188, 114, ${(0.06 + edgeFade * 0.14).toFixed(3)})`;
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
+}
+
+// 3. Radiant Golden Synchronization Bridge Arc Connecting the Two Wave Foci
+const pL = project3D(0.24, 0.56, waveSurfaceZ(0.24, 0.56));
+const pR = project3D(0.76, 0.56, waveSurfaceZ(0.76, 0.56));
+
+ctx.save();
+ctx.globalCompositeOperation = 'screen';
+// Pure graceful catenary golden bridge + secondary harmonic ribbon (zero flat-top distortion!)
+for (const [archH, ampH, freqH, col, lw] of [
+  [isWide ? 225 : 205, 0,  0, 'rgba(255, 184, 82, 0.28)', 22],
+  [isWide ? 225 : 205, 0,  0, 'rgba(255, 232, 168, 0.96)', 4.0],
+  [isWide ? 225 : 205, 18, 3, 'rgba(255, 198, 102, 0.65)', 2.4],
+  [isWide ? 225 : 205, -18, 3, 'rgba(130, 224, 232, 0.58)', 2.2],
+]) {
+  ctx.beginPath();
+  for (let i = 0; i <= 96; i++) {
+    const s = i / 96;
+    const ax = lerp(pL.x, pR.x, s);
+    const arch = Math.pow(Math.sin(s * Math.PI), 0.92) * archH;
+    const wave = ampH ? Math.sin(s * Math.PI * freqH) * ampH * Math.sin(s * Math.PI) : 0;
+    const ay = lerp(pL.y, pR.y, s) - 24 - arch + wave;
+    if (i === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+  }
+  ctx.strokeStyle = col;
+  ctx.lineWidth = lw;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+}
+
+// Central crest resonance spark
+const crestX = (pL.x + pR.x) * 0.5;
+const crestY = (pL.y + pR.y) * 0.5 - 24 - (isWide ? 225 : 205);
+const crG = ctx.createRadialGradient(crestX, crestY, 0, crestX, crestY, isWide ? 68 : 54);
+crG.addColorStop(0, 'rgba(255, 252, 234, 0.95)');
+crG.addColorStop(0.35, 'rgba(255, 200, 96, 0.48)');
+crG.addColorStop(1, 'rgba(255, 170, 60, 0)');
+ctx.fillStyle = crG;
+ctx.beginPath(); ctx.arc(crestX, crestY, isWide ? 68 : 54, 0, Math.PI * 2); ctx.fill();
+
+// Warm focal halos behind both cups
+for (const [pt, colHalo] of [
+  [pL, 'rgba(255, 196, 98, 0.55)'],
+  [pR, 'rgba(132, 224, 232, 0.42)'],
+]) {
+  const rg = ctx.createRadialGradient(pt.x, pt.y, 10, pt.x, pt.y, isWide ? 148 : 118);
+  rg.addColorStop(0, colHalo);
+  rg.addColorStop(0.45, 'rgba(255, 178, 76, 0.16)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg;
+  ctx.beginPath(); ctx.arc(pt.x, pt.y, isWide ? 148 : 118, 0, Math.PI * 2); ctx.fill();
+}
+
+// Golden sunlit steam particles drifting upward across the resonance bridge
+const rng = mulberry(20261128);
+for (let i = 0; i < 95; i++) {
+  const px = W * (0.14 + rng() * 0.72);
+  const py = H * (0.28 + rng() * 0.58);
+  const r = 1.2 + rng() * 3.6;
+  const al = 0.16 + rng() * 0.48;
+  const dg = ctx.createRadialGradient(px, py, 0, px, py, r * 3.2);
+  dg.addColorStop(0, `rgba(255, 240, 198, ${al})`);
+  dg.addColorStop(1, 'rgba(255, 190, 96, 0)');
+  ctx.fillStyle = dg;
+  ctx.beginPath(); ctx.arc(px, py, r * 3.2, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore(); // <-- EXIT screen mode cleanly BEFORE drawing realistic solid ceramic coffee cups!
+
+// Photorealistic Miniature 3D Ceramic Coffee Cups Anchoring Both Wave Foci (source-over!)
+function drawCoverCup(cx, cy, sc, handleDir, tint, shade) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(sc, sc);
+
+  // Soft dark base contact shadow
+  ctx.fillStyle = 'rgba(5, 2, 1, 0.65)';
+  ctx.beginPath(); ctx.ellipse(4, 24, 68, 22, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Ceramic Saucer
+  const sg = ctx.createLinearGradient(-64, 0, 64, 26);
+  sg.addColorStop(0, '#F6EFE4');
+  sg.addColorStop(0.55, tint);
+  sg.addColorStop(1, '#756454');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.ellipse(0, 18, 64, 22, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(30, 18, 10, 0.35)';
+  ctx.beginPath(); ctx.ellipse(0, 17, 40, 13, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Cup Handle
+  ctx.strokeStyle = handleDir > 0 ? '#C4B3A0' : '#EFE7DA';
+  ctx.lineWidth = 7.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(handleDir * 39, -12);
+  ctx.bezierCurveTo(handleDir * 64, -14, handleDir * 64, 12, handleDir * 36, 12);
+  ctx.stroke();
+
+  // Cup Body
+  const bg = ctx.createLinearGradient(-44, -22, 44, 18);
+  bg.addColorStop(0, '#FCF8F1');
+  bg.addColorStop(0.38, tint);
+  bg.addColorStop(0.75, shade);
+  bg.addColorStop(1, '#5F4E3F');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(-43, -22);
+  ctx.bezierCurveTo(-43, 12, -26, 22, 0, 22);
+  ctx.bezierCurveTo(26, 22, 43, 12, 43, -22);
+  ctx.closePath();
+  ctx.fill();
+
+  // Porcelain Top Rim + Dark Rich Espresso + Latte Art Heart!
+  ctx.fillStyle = '#F7F1E7';
+  ctx.beginPath(); ctx.ellipse(0, -22, 43, 16, 0, 0, Math.PI * 2); ctx.fill();
+  const cg = ctx.createRadialGradient(-8, -24, 3, 0, -22, 38);
+  cg.addColorStop(0, '#D49A5E');
+  cg.addColorStop(0.55, '#864B21');
+  cg.addColorStop(1, '#2D1408');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.ellipse(0, -22, 38, 13, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Crisp silky latte heart
+  ctx.save();
+  ctx.translate(0, -21);
+  ctx.scale(1, 0.34);
+  ctx.fillStyle = 'rgba(252, 240, 220, 0.88)';
+  ctx.beginPath();
+  ctx.moveTo(0, 17);
+  ctx.bezierCurveTo(-20, 4, -18, -16, 0, -4);
+  ctx.bezierCurveTo(18, -16, 20, 4, 0, 17);
+  ctx.fill();
+  ctx.restore();
+
+  // Rim specular glint
+  ctx.strokeStyle = 'rgba(255, 255, 250, 0.85)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.ellipse(0, -22, 41, 14.5, 0, Math.PI * 1.05, Math.PI * 1.58); ctx.stroke();
+
+  ctx.restore();
+}
+
+const cupSc = isWide ? 1.48 : 1.24;
+drawCoverCup(pL.x, pL.y + 8, cupSc, -1, '#EFE6D8', '#A89784');
+drawCoverCup(pR.x, pR.y + 8, cupSc,  1, '#E3D1BE', '#967F69');
+ctx.restore();
+
+// 4. Museum-Grade Minimal High-CTR Typography (Zero Boxes, Instant Mobile Feed Lock-on!)
+if (isWide) {
+  txt('为什么都在约', W * 0.5, 198, 114, '#FFF9EE', { w: 700, ls: '10px', glow: 'rgba(0,0,0,0.65)', glowBlur: 24 });
+  txt('Coffee Chat ？', W * 0.5, 336, 128, '#FFD486', { w: 700, ls: '4px', glow: 'rgba(255, 178, 68, 0.55)', glowBlur: 44 });
+  txt('从弱连接到 Deep Talk  ·  一杯咖啡背后的认知跃迁', W * 0.5, 938, 34, '#E8CCA0', { sans: true, w: 500, ls: '6px' });
+  txt('VIBE 知识大赏  ·  社会学 × 神经科学可视化', W * 0.5, 998, 20, '#9E8568', { mono: true, w: 500, ls: '4px' });
+} else {
+  txt('为什么都在约', W * 0.5, 305, 110, '#FFF9EE', { w: 700, ls: '8px', glow: 'rgba(0,0,0,0.65)', glowBlur: 24 });
+  txt('Coffee Chat？', W * 0.5, 456, 124, '#FFD486', { w: 700, ls: '2px', glow: 'rgba(255, 178, 68, 0.58)', glowBlur: 44 });
+  txt('从弱连接到 Deep Talk', W * 0.5, 1520, 44, '#F5DEC0', { sans: true, w: 600, ls: '6px' });
+  txt('一杯咖啡背后的认知跃迁', W * 0.5, 1590, 32, '#C8A982', { sans: true, w: 400, ls: '5px' });
+  txt('VIBE 知识大赏  ·  骁清Finn', W * 0.5, 1692, 22, '#8F785E', { mono: true, w: 500, ls: '4px' });
+}
+
+// 5. Subtle 35mm Cinema Grain & Edge Vignette
+const vg = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+vg.addColorStop(0, 'rgba(0,0,0,0)');
+vg.addColorStop(1, 'rgba(6, 4, 2, 0.56)');
+ctx.fillStyle = vg;
+ctx.fillRect(0, 0, W, H);
+
+const grainRng = mulberry(7711);
+ctx.fillStyle = 'rgba(255, 240, 214, 0.028)';
+for (let i = 0; i < (isWide ? 4200 : 3800); i++) {
+  ctx.fillRect(grainRng() * W, grainRng() * H, 1.5, 1.5);
+}
+
+window.__coverReady = true;
+</script>
+</body>
+</html>

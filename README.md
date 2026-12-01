@@ -30,6 +30,10 @@
    - 彻底废除“圆角卡片框 + 胶囊标签”人机封面，采用 **全出血真 3D 透视地形网格 + 极致 8 字大标题**（原生输出 9:16 竖版 & 16:9 横版双 Retina 封面）。
 4. **V6 混合电影引擎蓝图（Google Flow 实拍 × 60fps 代码 AE）**
    - 30% Google Flow（Veo）实拍电影空镜（SHA-256 增量缓存）+ 70% 代码 AE 逻辑推演与透明通道 AR 矢量叠层，经统一 LUT 调色装配为 **剪映 Pro 真 7 轨无损工程**。
+5. **V6.5 轻底座工程管道与 `v2` 审片闭环（`templates/v6-thin-pipeline`，2026.12 更新）**
+   - **薄管道、不锁审美**：仅抽离可复用工程底座 `src/canvas-kit.js`（`Kit.at()` / `Kit.span()` 弹性配音同步、`Kit.createTxt()` 防阴影残影与文字重叠/越界自动检测、`Kit.motionBlur()` 6× 快门、`Kit.bakeGrain()` 静态胶片颗粒），每期视觉继续 100% 独立手写；
+   - **完整 `BT.709` 色彩 + 自动减负**：`render.mjs` 显式写入 `scale=in_range=pc:out_range=tv,setparams=...bt709`，彻底解决全范围发灰偏色；混音后自动清理临时无声母版；
+   - **剪映 60fps 自动识别 + [`v2`](https://github.com/agentnativeinc/v2) 画圈审片**：导出器自动探测母版 60fps 并写入时间线顶层；兼容 `v2` 目录布局，支持浏览器并排对比与画面画红圈批注闭环。
 
 ---
 
@@ -42,6 +46,10 @@
 | ![巫师财经章节卡](showcases/48-v5-fast-cut-scissors/shots/C03_chapter_slam.jpg) | ![纹丝不动玄武岩](showcases/48-v5-fast-cut-scissors/shots/C08_rock_slam.jpg) |
 | **单板滑雪卡刃力学推演（$\tau = F \cdot h$）** | **走刃刻滑方程实时模拟器（$R = R_{\text{sc}}\cos\theta$）** |
 | ![卡刃力学推演](showcases/49-snowboard-edge-catch-physics/shots/03_torque_flip.jpg) | ![走刃刻滑模拟](showcases/49-snowboard-edge-catch-physics/shots/04_carve_60deg.jpg) |
+| **第 50 期《Coffee Chat》3D 脑间同步曲面封面** | **午后胡桃木咖啡馆光影 × 弱连接金桥 × Deep Talk 锁频** |
+| ![Coffee Chat 3D 封面](showcases/50-coffee-chat-deeptalk-science/cover_16x9_v2_pro.jpg) | ![脑间同步与弱连接](showcases/50-coffee-chat-deeptalk-science/shots/05_st4_deeptalk.jpg) |
+| **弱连接力量拓扑（Granovetter, 1973）** | **3D 认知地形等高线 × 双向校准** |
+| ![弱连接金桥](showcases/50-coffee-chat-deeptalk-science/shots/03_st2_weaktie.jpg) | ![认知地图双向校准](showcases/50-coffee-chat-deeptalk-science/shots/06_st5_map.jpg) |
 
 ---
 
@@ -85,13 +93,16 @@ pixel-code-video-workflow/
 │   ├── MEMORY_HANDOVER_GREEK_MYTH_SERIES.md
 │   └── MEMORY_HANDOVER_HUNT_SERIES.md
 ├── showcases/
-│   ├── 49-snowboard-edge-catch-physics/ # 🆕 阿尔卑斯单板物理模拟 + 真3D网感双封面 (60fps)
-│   ├── 48-v5-fast-cut-scissors/         # 🆕 V5 巫师财经级 26s/12镜高能快剪样片 (60fps)
-│   ├── 47-high-cognition-low-income-v4/ # 🆕 V4 194s 全片18幕 AE 电影版 (60fps)
+│   ├── 50-coffee-chat-deeptalk-science/ # 🆕 午后咖啡馆实景 × 弱连接/暗知识/Deep Talk 脑间同步 (60fps)
+│   ├── 49-snowboard-edge-catch-physics/ # 阿尔卑斯单板物理模拟 + 真3D网感双封面 (60fps)
+│   ├── 48-v5-fast-cut-scissors/         # V5 巫师财经级 26s/12镜高能快剪样片 (60fps)
+│   ├── 47-high-cognition-low-income-v4/ # V4 194s 全片18幕 AE 电影版 (60fps)
 │   ├── 26-greek-sisyphus/               # 古希腊神话：西西弗斯多机位蒙太奇
 │   ├── 18-boomerang/                    # 黑曜石哲学：回旋镖
 │   └── 01-dark-finance/                 # 暗黑像素财经：钱起源于一种共识
-├── templates/storyboard-engine/         # HyperFrames 故事板引擎脚手架
+├── templates/
+│   ├── v6-thin-pipeline/                # 🆕 V6.5 轻底座新片模板（BT.709 60fps + 弹性同步 + v2 兼容）
+│   └── storyboard-engine/               # HyperFrames 故事板引擎脚手架
 └── scripts/                             # 通用无头渲染与快照脚本
 ```
 
@@ -112,6 +123,9 @@ node showcases/49-snowboard-edge-catch-physics/render_covers_v2.mjs
 # 4. 6 并发 Metal 加速渲染原生 60fps 纯净母版并自动装配剪映 Pro 置顶草稿
 node showcases/49-snowboard-edge-catch-physics/render.mjs
 python3 showcases/49-snowboard-edge-catch-physics/export_draft.py
+
+# 5. 使用 V6.5 轻底座开新片（兼容 v2 版本与浏览器画圈审片）
+cp -R templates/v6-thin-pipeline ./51-my-next-video && cd ./51-my-next-video && v2 init
 ```
 
 ---

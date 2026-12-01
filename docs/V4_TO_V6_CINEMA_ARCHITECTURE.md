@@ -110,3 +110,18 @@ flowchart LR
 2. **macOS 字体缺字防护**：`Songti SC` 缺少半角人民币符号 `¥ (U+00A5)`，所有金额、URL 与纯数字统一强制走 `PingFang SC` (`sans: true`) 或 `SF Mono` (`mono: true`)。
 3. **无截断光晕法则**：所有径向渐变光晕（`createRadialGradient`）填充区域必须覆盖全画布 `fillRect(0, 0, W, H)`，避免渐变半径触碰裁剪矩形边界产生明显直缝。
 4. **渲染前强制关键帧质检**：执行 60fps 全量渲染前，必须先跑 `test_shots.mjs` 抓取全部关键帧逐张肉眼检查，确认 0 重影、0 遮挡、0 越界、Clean Feed 字幕区（`Y=860..1040`）绝对纯净后再起全量编码。
+
+---
+
+## 6. V6.5 轻底座工程升级：修真痛点、不锁审美（2026.12）
+
+在复盘第 46–50 期（含第 50 期《为什么都在约 Coffee Chat？一场对话的底层逻辑》，64.3 MB / 165.23s / `-14.1 LUFS`）的工程债后，我们对生产底座做了五项**只加固管道、不限制创意**的精准修复（已沉淀为 [`templates/v6-thin-pipeline`](../templates/v6-thin-pipeline)）：
+
+1. **修复剪映草稿 60fps 掉 30fps 隐患**：剪映导出器默认不传 `--fps` 时自动通过 `ffmpeg/ffprobe` 探测母版真实帧率，并写入 `draft_info.json` 顶层 `"fps": 60.0`，杜绝二次导出掉帧。
+2. **修复 `yuvj420p / bt470bg` 色彩偏移**：`render.mjs` 显式写入 `scale=in_range=pc:out_range=tv:out_color_matrix=bt709,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p`，`ffprobe` 实测锁定 `yuv420p(tv, bt709)`，确保暖金/咖啡木纹与雪山高光在手机端不发灰偏色；混音完成后自动删除临时无声 `master_clean.mp4`。
+3. **`canvas-kit.js` 薄工具箱（仅 121 行）**：
+   - **弹性配音同步宏**：用 `Kit.at(LINE_MAP, 'S16', 0.55)` / `Kit.span(...)` 替代脆弱的写死秒数偏移，改语速或重录配音后动画自动等比缩放对齐；
+   - **文字碰撞/越界自动报警**：`Kit.createTxt()` 内置阴影重置与 `window.__qcBounds` 包围盒登记，配合 `Kit.checkOverlaps()` 在抽帧阶段提前拦截重叠与出界；
+   - **静态胶片颗粒预烘焙**：`Kit.bakeGrain()` 替代高耗时、高码率的 FFmpeg 时域噪点滤镜。
+4. **接入 [`agentnativeinc/v2`](https://github.com/agentnativeinc/v2) 审片闭环**：新片模板按 `assets/{imported,generated,scratch}`、`src/`、`scripts/`、`out/` 组织；本地用 APFS 写时复制保存多版重资产，`v2 diff` 直接在浏览器并排对比两版节奏并用鼠标画红圈批注 → Agent 读图修正后 `v2 save --resolves` 销号，定稿后照常注入剪映 Pro。
+5. **密钥单一可信源**：全部凭证收敛至本地 `~/.config/finn-video/.env`（`0600`）或环境变量 `FISH_AUDIO_API_KEY`，彻底消除脚本硬编码。

@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>Vibe知识大赏｜为什么都在约 Coffee Chat？</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #140E0A; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="./timeline.js"></script>
+<script>
+// =============================================================================
+// #Vibe知识大赏 · 《为什么都在约 Coffee Chat？一场对话的底层逻辑》
+// Native 60fps · 1920x1080 Clean Feed (0 Hardcoded Subtitles)
+// Aesthetic: Warm Sunlit Walnut Café Optics × Living Social & Neural Physics
+// =============================================================================
+const W = 1920, H = 1080;
+const cv = document.getElementById('out');
+const ctx = cv.getContext('2d', { alpha: false });
+
+const SERIF = '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif';
+const SANS  = '"PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif';
+const MONO  = '"SF Mono", Menlo, monospace';
+
+const TL = window.TIMELINE;
+const LINE_MAP = {};
+for (const l of TL.lines) LINE_MAP[l.id] = l;
+const ST_MAP = {};
+for (const s of TL.stages) ST_MAP[s.stage] = s;
+
+// Deterministic PRNG
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp  = (a, b, t) => a + (b - a) * t;
+const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeInOut = t => {
+  const x = clamp(t, 0, 1);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+};
+
+// Safe typography helper — ALWAYS resets shadow state to prevent ghosting!
+function txt(str, x, y, size, col, opt = {}) {
+  ctx.save();
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+  const fam = opt.mono ? MONO : (opt.sans ? SANS : SERIF);
+  ctx.font = `${opt.w || 600} ${size}px ${fam}`;
+  ctx.fillStyle = col;
+  ctx.textAlign = opt.align || 'center';
+  ctx.textBaseline = opt.base || 'middle';
+  if (opt.ls) ctx.letterSpacing = opt.ls;
+  if (opt.alpha !== undefined) ctx.globalAlpha *= opt.alpha;
+  if (opt.glow) {
+    ctx.shadowColor = opt.glow;
+    ctx.shadowBlur = opt.glowBlur || 24;
+  }
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+// =============================================================================
+// 1. PRE-BAKED REALISTIC PHYSICAL TEXTURES (Walnut Tabletop + Café Window Bokeh)
+// =============================================================================
+const woodCanvas = document.createElement('canvas');
+woodCanvas.width = W; woodCanvas.height = H;
+const wctx = woodCanvas.getContext('2d');
+(function bakeWalnutTable() {
+  const rng = mulberry(8821);
+  // Rich espresso-walnut base gradient (sunlit top-left to cozy shadowed right)
+  const bg = wctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0.0, '#3D2416');
+  bg.addColorStop(0.45, '#2A180E');
+  bg.addColorStop(1.0, '#170D08');
+  wctx.fillStyle = bg;
+  wctx.fillRect(0, 0, W, H);
+
+  // Subtle plank seams
+  wctx.strokeStyle = 'rgba(10, 5, 2, 0.35)';
+  wctx.lineWidth = 2;
+  for (const py of [240, 540, 840]) {
+    wctx.beginPath(); wctx.moveTo(0, py); wctx.lineTo(W, py); wctx.stroke();
+  }
+
+  // Organic wood grain fibers (hundreds of delicate flowing curves)
+  for (let i = 0; i < 320; i++) {
+    const y0 = rng() * H;
+    const amp = 4 + rng() * 16;
+    const freq = 0.0014 + rng() * 0.0028;
+    const ph = rng() * Math.PI * 2;
+    const dark = rng() > 0.36;
+    wctx.strokeStyle = dark
+      ? `rgba(14, 7, 3, ${0.06 + rng() * 0.14})`
+      : `rgba(182, 118, 66, ${0.03 + rng() * 0.075})`;
+    wctx.lineWidth = 0.8 + rng() * 2.8;
+    wctx.beginPath();
+    for (let x = 0; x <= W; x += 28) {
+      const y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 2.4 - ph) * (amp * 0.32);
+      if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+    }
+    wctx.stroke();
+  }
+
+  // Subtle wood knots
+  for (let k = 0; k < 4; k++) {
+    const kx = 180 + rng() * (W - 360), ky = 160 + rng() * (H - 320);
+    for (let r = 8; r < 68; r += 8) {
+      wctx.strokeStyle = `rgba(18, 9, 4, ${0.14 * (1 - r / 72)})`;
+      wctx.lineWidth = 1.6;
+      wctx.beginPath();
+      wctx.ellipse(kx, ky, r * 2.3, r * 0.55, (rng() - 0.5) * 0.15, 0, Math.PI * 2);
+      wctx.stroke();
+    }
+  }
+
+  // Warm sunlit sheen across upper-left walnut surface
+  const sheen = wctx.createRadialGradient(W * 0.28, H * 0.26, 40, W * 0.34, H * 0.38, 1180);
+  sheen.addColorStop(0, 'rgba(255, 206, 138, 0.22)');
+  sheen.addColorStop(0.5, 'rgba(220, 146, 74, 0.08)');
+  sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  wctx.fillStyle = sheen;
+  wctx.fillRect(0, 0, W, H);
+})();
+
+// Pre-baked café interior dusk-golden window backdrop (for perspective shots ST1 & ST7)
+const cafeWallCanvas = document.createElement('canvas');
+cafeWallCanvas.width = W; cafeWallCanvas.height = 500;
+const cctx = cafeWallCanvas.getContext('2d');
+(function bakeCafeBackdrop() {
+  const rng = mulberry(4419);
+  const g = cctx.createLinearGradient(0, 0, W, 500);
+  g.addColorStop(0, '#1B130E');
+  g.addColorStop(0.45, '#2A1D14');
+  g.addColorStop(1, '#120C08');
+  cctx.fillStyle = g;
+  cctx.fillRect(0, 0, W, 500);
+
+  // Soft sunlit café window frame on left-rear
+  const wg = cctx.createRadialGradient(340, 150, 30, 380, 200, 620);
+  wg.addColorStop(0, 'rgba(255, 224, 168, 0.48)');
+  wg.addColorStop(0.45, 'rgba(244, 174, 96, 0.18)');
+  wg.addColorStop(1, 'rgba(20, 12, 8, 0)');
+  cctx.fillStyle = wg;
+  cctx.fillRect(0, 0, W, 500);
+
+  // Out-of-focus warm café bokeh orbs (pendant bulbs, window reflections, street amber)
+  for (let i = 0; i < 42; i++) {
+    const bx = rng() * W;
+    const by = 30 + rng() * 380;
+    const br = 18 + rng() * 78;
+    const warm = rng() > 0.22;
+    const col = warm ? [255, 204 + Math.floor(rng() * 35), 128] : [180, 212, 224];
+    const alpha = 0.03 + rng() * 0.11;
+    const bg = cctx.createRadialGradient(bx, by, br * 0.1, bx, by, br);
+    bg.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${alpha * 1.15})`);
+    bg.addColorStop(0.78, `rgba(${col[0]},${col[1]},${col[2]},${alpha * 0.7})`);
+    bg.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
+    cctx.fillStyle = bg;
+    cctx.beginPath(); cctx.arc(bx, by, br, 0, Math.PI * 2); cctx.fill();
+  }
+
+  // Hanging warm Edison pendant silhouettes (ultra-soft out-of-focus)
+  for (const [px, py, pr] of [[680, 118, 22], [1260, 102, 26], [1560, 134, 18]]) {
+    cctx.strokeStyle = 'rgba(18, 12, 8, 0.55)';
+    cctx.lineWidth = 3;
+    cctx.beginPath(); cctx.moveTo(px, 0); cctx.lineTo(px, py - pr); cctx.stroke();
+    const glow = cctx.createRadialGradient(px, py, 2, px, py, pr * 4.5);
+    glow.addColorStop(0, 'rgba(255, 228, 170, 0.65)');
+    glow.addColorStop(0.3, 'rgba(255, 180, 88, 0.20)');
+    glow.addColorStop(1, 'rgba(255, 160, 60, 0)');
+    cctx.fillStyle = glow;
+    cctx.beginPath(); cctx.arc(px, py, pr * 4.5, 0, Math.PI * 2); cctx.fill();
+  }
+})();
+
+// Drifting golden sunlit dust motes
+const DUST = Array.from({ length: 78 }, (_, i) => {
+  const r = mulberry(9100 + i * 37);
+  return {
+    x: r() * W, y: r() * H,
+    r: 1.0 + r() * 3.2,
+    vx: 6 + r() * 14, vy: -3 - r() * 9,
+    ph: r() * Math.PI * 2,
+    a: 0.14 + r() * 0.42,
+  };
+});
+
+function drawSunbeamsAndDust(t, warmth = 1.0, sunset = 0.0) {
+  ctx.save();
+  // Diagonal Venetian-blind afternoon sun shafts
+  ctx.globalCompositeOperation = 'screen';
+  const beamCols = sunset > 0.3
+    ? `rgba(255, ${Math.round(lerp(208, 152, sunset))}, ${Math.round(lerp(136, 86, sunset))},`
+    : 'rgba(255, 214, 146,';
+  for (let i = 0; i < 4; i++) {
+    const x0 = 90 + i * 260 + Math.sin(t * 0.18 + i) * 14;
+    const w0 = 135 + (i % 2) * 55;
+    const g = ctx.createLinearGradient(x0, 0, x0 + 520, H * 0.92);
+    g.addColorStop(0, `${beamCols} ${(0.075 * warmth).toFixed(3)})`);
+    g.addColorStop(0.55, `${beamCols} ${(0.032 * warmth).toFixed(3)})`);
+    g.addColorStop(1, `${beamCols} 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0 + w0, 0);
+    ctx.lineTo(x0 + w0 + 640, H);
+    ctx.lineTo(x0 + 500, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Floating sunlit dust motes
+  for (const d of DUST) {
+    const px = (d.x + d.vx * t + Math.sin(t * 0.7 + d.ph) * 18 + W * 4) % W;
+    const py = (d.y + d.vy * t + Math.cos(t * 0.55 + d.ph) * 12 + H * 4) % H;
+    const tw = 0.55 + 0.45 * Math.sin(t * 1.4 + d.ph);
+    const al = d.a * tw * warmth;
+    const dg = ctx.createRadialGradient(px, py, 0, px, py, d.r * 2.5);
+    dg.addColorStop(0, `rgba(255, 234, 186, ${al})`);
+    dg.addColorStop(1, 'rgba(255, 200, 120, 0)');
+    ctx.fillStyle = dg;
+    ctx.beginPath(); ctx.arc(px, py, d.r * 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawVignette(strength = 0.52) {
+  const vg = ctx.createRadialGradient(W * 0.5, H * 0.48, H * 0.28, W * 0.5, H * 0.5, W * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, `rgba(8, 5, 3, ${strength})`);
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// =============================================================================
+// 2. HERO PHOTOREALISTIC PROCEDURAL CERAMIC COFFEE CUP + LATTE ART + STEAM
+// =============================================================================
+function drawCoffeeCup(x, y, scale, t, opt = {}) {
+  const handleSide = opt.handleSide || 1; // 1 = right, -1 = left
+  const fillLevel = opt.fillLevel !== undefined ? opt.fillLevel : 0.88; // 0.35..0.92
+  const steamAlpha = opt.steamAlpha !== undefined ? opt.steamAlpha : 1.0;
+  const cupTint = opt.cupTint || '#EDE4D7'; // stoneware ivory or warm terracotta
+  const cupShade = opt.cupShade || '#A89784';
+  const showSpoon = opt.spoon !== false;
+  const seed = opt.seed || 1.0;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // 1) Warm directional cast shadow on walnut table (sun from upper-left)
+  ctx.save();
+  const sh = ctx.createRadialGradient(58, 56, 20, 62, 58, 225);
+  sh.addColorStop(0, 'rgba(7, 3, 1, 0.68)');
+  sh.addColorStop(0.55, 'rgba(10, 5, 2, 0.36)');
+  sh.addColorStop(1, 'rgba(10, 5, 2, 0)');
+  ctx.fillStyle = sh;
+  ctx.beginPath();
+  ctx.ellipse(52, 58, 215, 92, 0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2) Ceramic Saucer (3D perspective ellipse with rim & well)
+  ctx.save();
+  const saucerGrad = ctx.createLinearGradient(-175, -20, 175, 95);
+  saucerGrad.addColorStop(0, '#F5EFE6');
+  saucerGrad.addColorStop(0.42, cupTint);
+  saucerGrad.addColorStop(0.85, cupShade);
+  saucerGrad.addColorStop(1, '#786757');
+  ctx.fillStyle = saucerGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 44, 178, 66, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Saucer top face highlight
+  const sTop = ctx.createRadialGradient(-45, 26, 12, 0, 40, 174);
+  sTop.addColorStop(0, '#FAF5EE');
+  sTop.addColorStop(0.55, '#E4D8C8');
+  sTop.addColorStop(1, '#B3A290');
+  ctx.fillStyle = sTop;
+  ctx.beginPath();
+  ctx.ellipse(0, 39, 174, 61, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner saucer well shadow
+  const well = ctx.createRadialGradient(8, 44, 18, 0, 42, 108);
+  well.addColorStop(0, 'rgba(42, 26, 16, 0.45)');
+  well.addColorStop(0.72, 'rgba(92, 74, 58, 0.25)');
+  well.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = well;
+  ctx.beginPath();
+  ctx.ellipse(0, 42, 108, 38, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Metallic coffee teaspoon resting on saucer rim
+  if (showSpoon) {
+    ctx.save();
+    ctx.translate(handleSide * 58, 64);
+    ctx.rotate(handleSide * -0.18);
+    // Spoon shadow
+    ctx.fillStyle = 'rgba(18, 10, 4, 0.35)';
+    ctx.beginPath(); ctx.ellipse(16, 7, 78, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // Spoon handle & bowl
+    const spg = ctx.createLinearGradient(-55, -8, 85, 8);
+    spg.addColorStop(0, '#B5A898');
+    spg.addColorStop(0.35, '#F9F4EB');
+    spg.addColorStop(0.65, '#8B7D6E');
+    spg.addColorStop(1, '#E6DCCD');
+    ctx.fillStyle = spg;
+    ctx.beginPath();
+    ctx.moveTo(-48, -2); ctx.lineTo(66, -4.5); ctx.lineTo(74, 0); ctx.lineTo(66, 4.5); ctx.lineTo(-48, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-62, 0, 22, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Specular glint on spoon
+    ctx.fillStyle = 'rgba(255, 250, 235, 0.85)';
+    ctx.beginPath(); ctx.ellipse(-66, -3, 9, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 3) Cup Handle (curved glazed stoneware loop)
+  ctx.save();
+  ctx.strokeStyle = handleSide > 0 ? '#BFB09E' : '#EFE7DB';
+  ctx.lineWidth = 17;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(handleSide * 102, -32);
+  ctx.bezierCurveTo(handleSide * 164, -36, handleSide * 168, 26, handleSide * 92, 26);
+  ctx.stroke();
+  // Specular highlight along top of handle
+  ctx.strokeStyle = 'rgba(255, 252, 245, 0.55)';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.moveTo(handleSide * 108, -36);
+  ctx.bezierCurveTo(handleSide * 154, -38, handleSide * 156, -4, handleSide * 136, 12);
+  ctx.stroke();
+  ctx.restore();
+
+  // 4) Ceramic Cup Outer Body (smooth rounded bowl silhouette)
+  ctx.save();
+  const bodyGrad = ctx.createLinearGradient(-115, -55, 118, 42);
+  bodyGrad.addColorStop(0.0, '#FBF7F0');
+  bodyGrad.addColorStop(0.28, cupTint);
+  bodyGrad.addColorStop(0.68, cupShade);
+  bodyGrad.addColorStop(1.0, '#6B5A4C');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.moveTo(-112, -58);
+  ctx.bezierCurveTo(-112, 28, -68, 56, 0, 56);
+  ctx.bezierCurveTo(68, 56, 112, 28, 112, -58);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft bounced table warmth along lower cup belly
+  const bounce = ctx.createRadialGradient(-38, -6, 8, -28, -2, 82);
+  bounce.addColorStop(0, 'rgba(255, 246, 228, 0.34)');
+  bounce.addColorStop(1, 'rgba(255, 246, 228, 0)');
+  ctx.fillStyle = bounce;
+  ctx.beginPath();
+  ctx.ellipse(-42, -4, 44, 38, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 5) Thick Ceramic Top Rim & Coffee Liquid Interior
+  ctx.save();
+  // Outer thick porcelain rim
+  const rimGrad = ctx.createLinearGradient(-112, -58, 112, -58);
+  rimGrad.addColorStop(0, '#FDF9F2');
+  rimGrad.addColorStop(0.5, '#E4D9C8');
+  rimGrad.addColorStop(1, '#B3A290');
+  ctx.fillStyle = rimGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -58, 112, 41, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner ceramic wall (visible if fillLevel < 1)
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(0, -58, 101, 35, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  const innerWall = ctx.createLinearGradient(-100, -58, 100, -58);
+  innerWall.addColorStop(0, '#9B8976');
+  innerWall.addColorStop(0.45, '#DDD1C0');
+  innerWall.addColorStop(1, '#F7F1E7');
+  ctx.fillStyle = innerWall;
+  ctx.fillRect(-115, -105, 230, 110);
+
+  // Rich Espresso & Caramel Crema Surface
+  const liqY = -58 + (1 - fillLevel) * 26;
+  const crema = ctx.createRadialGradient(-22, liqY - 6, 8, 0, liqY, 102);
+  crema.addColorStop(0.0, '#D49A5E');
+  crema.addColorStop(0.48, '#8E5327');
+  crema.addColorStop(0.84, '#4B2711');
+  crema.addColorStop(1.0, '#2B1408');
+  ctx.fillStyle = crema;
+  ctx.beginPath();
+  ctx.ellipse(0, liqY, 102, 35, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Velvety Latte Art Heart / Rosetta swirl (subtle gentle liquid micro-shimmer)
+  ctx.save();
+  ctx.translate(0, liqY + 1);
+  ctx.scale(1, 0.34);
+  const wobble = Math.sin(t * 1.1 + seed) * 1.5;
+  // Concentric silky milk foam petals
+  for (let p = 0; p < 3; p++) {
+    const r = 48 - p * 12;
+    ctx.fillStyle = `rgba(250, 238, 218, ${0.78 - p * 0.14})`;
+    ctx.beginPath();
+    ctx.moveTo(0, 44 - p * 8);
+    ctx.bezierCurveTo(-r * 1.25, 16, -r * 1.1, -r * 0.9, 0, -r * 0.25 + wobble);
+    ctx.bezierCurveTo(r * 1.1, -r * 0.9, r * 1.25, 16, 0, 44 - p * 8);
+    ctx.fill();
+  }
+  // Delicate caramel center vein
+  ctx.strokeStyle = 'rgba(130, 72, 30, 0.55)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -32 + wobble);
+  ctx.quadraticCurveTo(3, 4, 0, 46);
+  ctx.stroke();
+  ctx.restore();
+
+  // Specular window reflection arc across liquid edge
+  ctx.strokeStyle = 'rgba(255, 244, 222, 0.38)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.ellipse(-28, liqY - 12, 46, 12, -0.18, Math.PI * 1.05, Math.PI * 1.72);
+  ctx.stroke();
+
+  ctx.restore(); // end inner clip
+
+  // Crisp glossy highlight on upper-left porcelain lip
+  ctx.strokeStyle = 'rgba(255, 255, 250, 0.82)';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.ellipse(0, -58, 107, 38, 0, Math.PI * 1.04, Math.PI * 1.56);
+  ctx.stroke();
+  ctx.restore();
+
+  // 6) Volumetric Curl-Ribbon Rising Coffee Steam
+  if (steamAlpha > 0.01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let s = 0; s < 5; s++) {
+      const phase = t * (0.52 + s * 0.09) + seed * 3.1 + s * 1.37;
+      const sx0 = (s - 2) * 20 + Math.sin(phase) * 8;
+      const sy0 = -64;
+      const h = 155 + (s % 3) * 42;
+      const driftX = (opt.steamDrift || 18) * (0.6 + 0.4 * Math.sin(phase * 0.6));
+
+      ctx.beginPath();
+      for (let k = 0; k <= 24; k++) {
+        const u = k / 24;
+        const yy = sy0 - u * h;
+        const sway = Math.sin(u * 4.2 - phase * 1.6) * (10 + u * 26) + driftX * u * u;
+        const xx = sx0 + sway;
+        if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+      }
+      const sg = ctx.createLinearGradient(sx0, sy0, sx0 + driftX, sy0 - h);
+      sg.addColorStop(0.0, 'rgba(255, 240, 214, 0)');
+      sg.addColorStop(0.22, `rgba(255, 236, 204, ${(0.18 * steamAlpha).toFixed(3)})`);
+      sg.addColorStop(0.65, `rgba(255, 224, 178, ${(0.09 * steamAlpha).toFixed(3)})`);
+      sg.addColorStop(1.0, 'rgba(255, 218, 166, 0)');
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = 14 + (s % 2) * 9;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 1: 破除误解 —— 午后咖啡桌实景 + “名片/KPI”机械框架碎裂消散
+// =============================================================================
+const SHATTER_PIECES = Array.from({ length: 48 }, (_, i) => {
+  const r = mulberry(1100 + i * 29);
+  return {
+    x: 680 + r() * 560,
+    y: 250 + r() * 250,
+    w: 14 + r() * 34,
+    h: 8 + r() * 20,
+    vx: (r() - 0.35) * 420,
+    vy: -80 - r() * 260,
+    vr: (r() - 0.5) * 5.2,
+    delay: r() * 0.35,
+  };
+});
+
+function drawStage1(t, alpha) {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Perspective café backdrop (top 410px) + sunlit walnut table (bottom 670px)
+  ctx.drawImage(cafeWallCanvas, 0, 0);
+
+  // Perspective tabletop plane
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 405, W, H - 405); ctx.clip();
+  ctx.drawImage(woodCanvas, 0, 395);
+  // Crisp sunlit table edge rim
+  const edgeG = ctx.createLinearGradient(0, 405, 0, 442);
+  edgeG.addColorStop(0, 'rgba(255, 220, 165, 0.28)');
+  edgeG.addColorStop(0.25, 'rgba(90, 52, 28, 0.25)');
+  edgeG.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = edgeG;
+  ctx.fillRect(0, 405, W, 42);
+  ctx.restore();
+
+  // Gentle depth breath camera drift
+  const camScale = 1.0 + Math.sin(t * 0.25) * 0.012;
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.56);
+  ctx.scale(camScale, camScale);
+  ctx.translate(-W * 0.5, -H * 0.56);
+
+  // Subtle realistic café tabletop details (dark linen napkin corner + scattered roasted coffee beans)
+  ctx.save();
+  // Soft woven linen coaster/napkin edge on lower-left corner
+  ctx.save();
+  ctx.translate(215, 765);
+  ctx.rotate(-0.14);
+  ctx.fillStyle = 'rgba(10, 5, 2, 0.36)';
+  ctx.fillRect(-130, -80, 260, 175);
+  const napG = ctx.createLinearGradient(-135, -85, 130, 90);
+  napG.addColorStop(0, '#3C322A');
+  napG.addColorStop(1, '#241C16');
+  ctx.fillStyle = napG;
+  ctx.fillRect(-135, -86, 260, 175);
+  ctx.strokeStyle = 'rgba(232, 206, 172, 0.14)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(-124, -75, 238, 153);
+  ctx.restore();
+
+  // A few realistic roasted coffee beans resting on the sunlit walnut wood
+  for (const [bx, by, rot] of [[925, 785, 0.42], [952, 804, -0.65], [982, 780, 1.1], [1565, 735, -0.35], [1592, 752, 0.8]]) {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(rot);
+    ctx.fillStyle = 'rgba(8, 3, 1, 0.52)';
+    ctx.beginPath(); ctx.ellipse(4, 5, 11, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+    const bg = ctx.createRadialGradient(-3, -2, 1, 0, 0, 11);
+    bg.addColorStop(0, '#6E3F22');
+    bg.addColorStop(0.65, '#3D1E0E');
+    bg.addColorStop(1, '#200E06');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.ellipse(0, 0, 10.5, 7.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(18, 7, 3, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-7.5, 0.5);
+    ctx.bezierCurveTo(-2, -2.5, 2, 2.5, 7.5, -0.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Two real steaming ceramic coffee cups facing each other across the table!
+  const s02Start = LINE_MAP.S02.start;
+  const slideIn = easeOut(invLerp(0.0, 1.4, t));
+  const cupLx = lerp(520, 615, slideIn);
+  const cupRx = lerp(1400, 1305, slideIn);
+
+  drawCoffeeCup(cupLx, 675, 1.18, t, { handleSide: -1, fillLevel: 0.90, cupTint: '#EFE6D8', seed: 1.2, steamDrift: 26 });
+  drawCoffeeCup(cupRx, 675, 1.18, t, { handleSide: 1,  fillLevel: 0.87, cupTint: '#E2D0BD', cupShade: '#9B826C', seed: 4.8, steamDrift: -22 });
+
+  // S01: Cold bureaucratic "名片 / 职场头衔 / 拉关系" myth — shatters right before S02!
+  const shatterStart = LINE_MAP.S01.end - 0.85;
+  const mythIn = easeOut(invLerp(0.45, 1.5, t));
+  const shP = invLerp(shatterStart, shatterStart + 1.45, t);
+
+  if (shP < 1.0) {
+    ctx.save();
+    if (shP <= 0.001) {
+      // Cold stiff translucent corporate badge floating over the table (wide crisp margin!)
+      ctx.globalAlpha *= mythIn * 0.92;
+      const bx = W * 0.5, by = 296;
+      ctx.fillStyle = 'rgba(18, 24, 34, 0.74)';
+      ctx.strokeStyle = 'rgba(155, 175, 198, 0.42)';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(bx - 410, by - 88, 820, 176);
+      ctx.strokeRect(bx - 410, by - 88, 820, 176);
+
+      txt('×  职场名片  ·  KPI 寒暄  ·  硬融圈子', bx, by - 16, 34, '#CBD5E1', { sans: true, w: 600, ls: '3px' });
+      txt('MISCONCEPTION  ·  端着咖啡装腔作势？', bx, by + 38, 18, '#94A3B8', { mono: true, w: 500, ls: '3px' });
+
+      // Red-coral diagonal strike slash right before shattering
+      const slash = easeOut(invLerp(shatterStart - 0.65, shatterStart - 0.05, t));
+      if (slash > 0) {
+        ctx.strokeStyle = '#F97352';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx - 425, by + 62);
+        ctx.lineTo(lerp(bx - 425, bx + 425, slash), lerp(by + 62, by - 62, slash));
+        ctx.stroke();
+      }
+    } else {
+      // Shatter into warm glowing dust embers carried upward into steam!
+      for (const p of SHATTER_PIECES) {
+        const lp = invLerp(p.delay, 1.0, shP);
+        if (lp <= 0) continue;
+        const px = p.x + p.vx * lp * lp;
+        const py = p.y + p.vy * lp + 90 * lp * lp;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(p.vr * lp);
+        ctx.globalAlpha *= (1 - lp) * 0.85;
+        ctx.fillStyle = lp < 0.4 ? '#CBD5E1' : '#F6B86C';
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w * (1 - lp * 0.4), p.h * (1 - lp * 0.4));
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // S02: Warm golden dialogue arc & intimate minimal title emerging over the two steaming cups!
+  const truthP = easeOut(invLerp(s02Start - 0.1, s02Start + 1.4, t));
+  if (truthP > 0.01) {
+    ctx.save();
+    ctx.globalAlpha *= truthP;
+
+    // Luminous intertwined perspective golden ribbons arcing between the two cups
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let r = 0; r < 3; r++) {
+      ctx.beginPath();
+      const steps = 48;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        if (u > truthP) break;
+        const ax = lerp(cupLx, cupRx, u);
+        const arch = Math.sin(u * Math.PI) * (175 + r * 26);
+        const wave = Math.sin(u * 8 - t * 2.4 + r * 1.9) * 14 * Math.sin(u * Math.PI);
+        const ay = 580 - arch + wave;
+        if (i === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+      }
+      ctx.strokeStyle = r === 0 ? 'rgba(255, 212, 134, 0.72)' : 'rgba(246, 178, 96, 0.36)';
+      ctx.lineWidth = r === 0 ? 3.2 : 1.8;
+      ctx.stroke();
+    }
+    // Glowing exchange orbs gliding both directions
+    for (let k = 0; k < 4; k++) {
+      const u = ((t * 0.28 + k * 0.25) % 1);
+      const dir = k % 2 === 0 ? u : (1 - u);
+      const ax = lerp(cupLx, cupRx, dir);
+      const ay = 580 - Math.sin(dir * Math.PI) * 175 + Math.sin(dir * 8 - t * 2.4) * 14 * Math.sin(dir * Math.PI);
+      const og = ctx.createRadialGradient(ax, ay, 0, ax, ay, 22);
+      og.addColorStop(0, 'rgba(255, 246, 214, 0.95)');
+      og.addColorStop(0.4, 'rgba(255, 198, 108, 0.45)');
+      og.addColorStop(1, 'rgba(255, 180, 80, 0)');
+      ctx.fillStyle = og;
+      ctx.beginPath(); ctx.arc(ax, ay, 22, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // Gallery clean typography in upper warm air (NO card box!)
+    txt('COFFEE CHAT', W * 0.5, 178, 86, '#FFF7EA', { w: 700, ls: '10px', glow: 'rgba(255, 196, 112, 0.35)', glowBlur: 32 });
+    txt('30 – 45 MIN  ·  一对一非正式视野交换', W * 0.5, 255, 28, '#F4C98B', { sans: true, w: 500, ls: '6px' });
+
+    ctx.restore();
+  }
+
+  ctx.restore(); // end camera drift
+  drawSunbeamsAndDust(t, 1.0, 0.0);
+  drawVignette(0.46);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 2: 社会学底层 —— 强连接茧房 vs 弱连接金桥（Mark Granovetter, 1973）
+// =============================================================================
+const NET = (function buildSocialTopology() {
+  const rng = mulberry(197305);
+  const leftNodes = [], rightNodes = [];
+  const lCx = 505, lCy = 525, rCx = 1415, rCy = 515;
+
+  // Anchor Bridge Nodes (direct visual continuity from the 2 coffee cups!)
+  leftNodes.push({ x: 665, y: 515, r: 16, anchor: true, label: '你' });
+  rightNodes.push({ x: 1255, y: 515, r: 16, anchor: true, label: '跨界弱连接' });
+
+  for (let i = 0; i < 15; i++) {
+    const ang = (i / 15) * Math.PI * 2 + rng() * 0.35;
+    const rad = 85 + rng() * 195;
+    leftNodes.push({
+      x: lCx + Math.cos(ang) * rad * 1.18,
+      y: lCy + Math.sin(ang) * rad * 0.88,
+      r: 5.5 + rng() * 6.5,
+      ph: rng() * Math.PI * 2,
+    });
+  }
+  for (let i = 0; i < 15; i++) {
+    const ang = (i / 15) * Math.PI * 2 + rng() * 0.35;
+    const rad = 85 + rng() * 195;
+    rightNodes.push({
+      x: rCx + Math.cos(ang) * rad * 1.18,
+      y: rCy + Math.sin(ang) * rad * 0.88,
+      r: 5.5 + rng() * 6.5,
+      ph: rng() * Math.PI * 2,
+    });
+  }
+
+  const makeEdges = nodes => {
+    const edges = [];
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = nodes[i].x - nodes[j].x, dy = nodes[i].y - nodes[j].y;
+        const d = Math.hypot(dx, dy);
+        if (d < 225) edges.push([i, j, d]);
+      }
+    }
+    return edges;
+  };
+  return {
+    leftNodes, rightNodes,
+    leftEdges: makeEdges(leftNodes),
+    rightEdges: makeEdges(rightNodes),
+  };
+})();
+
+function drawStage2(t, alpha) {
+  const st = ST_MAP[2];
+  const localT = t - st.start;
+  const bridgeP = easeInOut(invLerp(LINE_MAP.S05.start - 0.15, LINE_MAP.S05.start + 2.3, t));
+  const echoP = easeOut(invLerp(LINE_MAP.S04.start, LINE_MAP.S04.start + 1.8, t));
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Deep roasted espresso-obsidian backdrop with subtle warm wood glow beneath
+  const bg = ctx.createRadialGradient(W * 0.5, H * 0.5, 60, W * 0.5, H * 0.5, W * 0.72);
+  bg.addColorStop(0, '#221711');
+  bg.addColorStop(0.55, '#130D0A');
+  bg.addColorStop(1, '#090604');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle architectural spherical coordinate grid in background
+  ctx.save();
+  ctx.strokeStyle = 'rgba(244, 198, 134, 0.045)';
+  ctx.lineWidth = 1;
+  for (let r = 140; r <= 780; r += 130) {
+    ctx.beginPath(); ctx.ellipse(W * 0.5, 520, r * 1.35, r * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Left Cluster Halo (Echo Chamber / 强连接茧房)
+  const lHalo = ctx.createRadialGradient(505, 525, 30, 505, 525, 340);
+  lHalo.addColorStop(0, `rgba(148, 163, 184, ${0.14 + echoP * 0.08})`);
+  lHalo.addColorStop(0.75, 'rgba(100, 116, 139, 0.05)');
+  lHalo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = lHalo;
+  ctx.beginPath(); ctx.arc(505, 525, 340, 0, Math.PI * 2); ctx.fill();
+
+  // Dashed closed cocoon boundary on Left Cluster (opens slightly as bridge arrives!)
+  ctx.save();
+  ctx.strokeStyle = `rgba(148, 163, 184, ${(0.34 - bridgeP * 0.14) * echoP})`;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 10]);
+  ctx.beginPath();
+  ctx.ellipse(485, 525, 295, 235, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Right Cluster Halo (Uncharted Domain / 新视野集群 — glows brighter as Weak Tie connects!)
+  const rHalo = ctx.createRadialGradient(1415, 515, 30, 1415, 515, 355);
+  rHalo.addColorStop(0, `rgba(246, 178, 86, ${0.09 + bridgeP * 0.18})`);
+  rHalo.addColorStop(0.7, `rgba(218, 132, 54, ${0.03 + bridgeP * 0.06})`);
+  rHalo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rHalo;
+  ctx.beginPath(); ctx.arc(1415, 515, 355, 0, Math.PI * 2); ctx.fill();
+
+  const nodePos = (n) => ({
+    x: n.x + (n.anchor ? 0 : Math.sin(t * 0.8 + n.ph) * 5.5),
+    y: n.y + (n.anchor ? 0 : Math.cos(t * 0.65 + n.ph) * 4.5),
+  });
+
+  // Draw Left Strong-Tie Edges + Trapped Redundant Info Loops
+  ctx.save();
+  for (const [i, j] of NET.leftEdges) {
+    const a = nodePos(NET.leftNodes[i]), b = nodePos(NET.leftNodes[j]);
+    ctx.strokeStyle = 'rgba(164, 178, 198, 0.24)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // Redundant echo pulses trapped inside left cluster
+  for (let k = 0; k < 10; k++) {
+    const e = NET.leftEdges[(k * 5) % NET.leftEdges.length];
+    const a = nodePos(NET.leftNodes[e[0]]), b = nodePos(NET.leftNodes[e[1]]);
+    const u = (t * 0.65 + k * 0.19) % 1;
+    const px = lerp(a.x, b.x, u), py = lerp(a.y, b.y, u);
+    ctx.fillStyle = 'rgba(186, 198, 214, 0.72)';
+    ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Draw Right Cluster Edges
+  for (const [i, j] of NET.rightEdges) {
+    const a = nodePos(NET.rightNodes[i]), b = nodePos(NET.rightNodes[j]);
+    ctx.strokeStyle = `rgba(246, 190, 114, ${0.14 + bridgeP * 0.22})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Draw Weak Tie Golden Bridge (Catenary Luminous Arc between Left Anchor & Right Anchor!)
+  const aL = NET.leftNodes[0], aR = NET.rightNodes[0];
+  if (bridgeP > 0.01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const steps = 64;
+    // Outer soft bridge aura
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      if (u > bridgeP) break;
+      const bx = lerp(aL.x, aR.x, u);
+      const by = lerp(aL.y, aR.y, u) - Math.sin(u * Math.PI) * 115;
+      if (i === 0) ctx.moveTo(bx, by); else ctx.lineTo(bx, by);
+    }
+    ctx.strokeStyle = 'rgba(255, 194, 96, 0.34)';
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Core molten-gold filament
+    ctx.strokeStyle = '#FFE0A3';
+    ctx.lineWidth = 3.6;
+    ctx.stroke();
+
+    // Novel non-redundant golden insight packets shooting across the Weak Tie Bridge!
+    if (bridgeP > 0.85) {
+      for (let k = 0; k < 5; k++) {
+        const u = 1.0 - ((t * 0.44 + k * 0.2) % 1.0); // flows from Right Cluster -> Left Anchor!
+        const bx = lerp(aL.x, aR.x, u);
+        const by = lerp(aL.y, aR.y, u) - Math.sin(u * Math.PI) * 115;
+        const pg = ctx.createRadialGradient(bx, by, 0, bx, by, 24);
+        pg.addColorStop(0, '#FFFDF5');
+        pg.addColorStop(0.35, 'rgba(255, 202, 108, 0.85)');
+        pg.addColorStop(1, 'rgba(255, 170, 68, 0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath(); ctx.arc(bx, by, 24, 0, Math.PI * 2); ctx.fill();
+      }
+      // Expanding golden ripple rings waking up the Left Anchor!
+      for (let r = 0; r < 2; r++) {
+        const rp = (t * 0.55 + r * 0.5) % 1;
+        ctx.strokeStyle = `rgba(255, 208, 122, ${(1 - rp) * 0.65})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(aL.x, aL.y, 18 + rp * 190, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Bridge floating label — cleanly elevated ABOVE the golden arc with zero overlap!
+    if (bridgeP > 0.5) {
+      const ba = easeOut((bridgeP - 0.5) * 2);
+      txt('弱连接桥 · WEAK TIE BRIDGE', W * 0.5, 294, 28, '#FFD992', { sans: true, w: 600, ls: '4px', alpha: ba, glow: 'rgba(255,188,88,0.45)', glowBlur: 18 });
+      txt('新机会 · 新变量 · 打破信息茧房', W * 0.5, 334, 20, '#E2C396', { sans: true, w: 400, ls: '3px', alpha: ba * 0.92 });
+    }
+  }
+
+  // Draw Nodes (with warm miniature coffee-ring highlight on the 2 anchor nodes!)
+  const drawClusterNodes = (nodes, colFill, colGlow, warmMix) => {
+    for (const n of nodes) {
+      const p = nodePos(n);
+      if (n.anchor) {
+        const ag = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 44);
+        ag.addColorStop(0, 'rgba(255, 224, 158, 0.95)');
+        ag.addColorStop(0.45, 'rgba(244, 174, 82, 0.35)');
+        ag.addColorStop(1, 'rgba(244, 174, 82, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 44, 0, Math.PI * 2); ctx.fill();
+
+        // Porcelain coffee-cup top-down miniature icon inside anchor node
+        ctx.fillStyle = '#FFF6E8';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#7A421D';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 12.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#F5DFC2';
+        ctx.beginPath(); ctx.arc(p.x - 1, p.y, 4.5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = colGlow;
+        ctx.beginPath(); ctx.arc(p.x, p.y, n.r * 2.1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = colFill;
+        ctx.beginPath(); ctx.arc(p.x, p.y, n.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  };
+  drawClusterNodes(NET.leftNodes, '#CBD5E1', 'rgba(148,163,184,0.18)', 0);
+  drawClusterNodes(NET.rightNodes, '#FAD396', `rgba(246,184,96,${0.12 + bridgeP * 0.18})`, bridgeP);
+
+  // Crisp spatial annotations (zero boxy UI!)
+  const titleIn = easeOut(invLerp(0.0, 1.0, localT));
+  txt('弱连接的力量', W * 0.5, 118, 62, '#FFF7EA', { w: 700, ls: '8px', alpha: titleIn });
+  txt('MARK GRANOVETTER (1973) · THE STRENGTH OF WEAK TIES', W * 0.5, 172, 18, '#B89B7A', { mono: true, w: 500, ls: '4px', alpha: titleIn * 0.85 });
+
+  txt('强连接集群 · STRONG TIES', 485, 810, 24, '#CBD5E1', { sans: true, w: 600, ls: '3px', alpha: echoP });
+  txt('家人 / 死党 / 同组同事 · 信息高度重合', 485, 845, 18, '#94A3B8', { sans: true, w: 400, alpha: echoP * 0.88 });
+
+  txt('异质视野集群 · NEW DOMAIN', 1415, 810, 24, '#FAD292', { sans: true, w: 600, ls: '3px', alpha: 0.45 + bridgeP * 0.55 });
+  txt('跨行业 / 前辈 / 陌生探索者 · 高增量信息', 1415, 845, 18, '#C8A575', { sans: true, w: 400, alpha: 0.45 + bridgeP * 0.55 });
+
+  drawVignette(0.44);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 3: 信息物理学 —— 公开显性知识（脱敏滤镜）vs 液面下的暗知识（Polanyi 1958）
+// =============================================================================
+const TACIT_FILAMENTS = Array.from({ length: 42 }, (_, i) => {
+  const r = mulberry(195801 + i * 41);
+  return {
+    x: 420 + r() * 1080,
+    y: 525 + r() * 310,
+    r: 2.5 + r() * 5.2,
+    vy: 14 + r() * 28,
+    amp: 12 + r() * 34,
+    ph: r() * Math.PI * 2,
+    warm: r() > 0.25,
+  };
+});
+
+function drawStage3(t, alpha) {
+  const st = ST_MAP[3];
+  const localT = t - st.start;
+  const tacitP = easeOut(invLerp(LINE_MAP.S07.start - 0.1, LINE_MAP.S07.start + 2.0, t));
+  const releaseP = easeInOut(invLerp(LINE_MAP.S08.start, LINE_MAP.S08.end - 0.6, t));
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Deep amber-espresso laboratory atmosphere
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#13161C');
+  bg.addColorStop(0.44, '#1B140E');
+  bg.addColorStop(1, '#0C0704');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const waterY = 468;
+
+  // ── UPPER HALF: Explicit Knowledge (公开显性知识 · 经过公关脱敏滤镜) ──
+  const topIn = easeOut(invLerp(0.0, 1.2, localT));
+  ctx.save();
+  ctx.globalAlpha *= topIn;
+
+  // Sanitized floating translucent typography drifting calmly across the upper air (ZERO boxy rectangles!)
+  const tags = ['公开演讲 · 标准化叙事', '爆款文章 · 情绪切片', '成功复盘 · 事后美化', '媒体采访 · 公关表达', '行业通稿 · 安全答案'];
+  for (let i = 0; i < 5; i++) {
+    const px = ((i * 440 + t * 48) % (W + 460)) - 230;
+    const py = 258 + (i % 2) * 56;
+    const edgeFade = Math.sin(clamp((px + 100) / (W + 200), 0, 1) * Math.PI);
+    txt(tags[i], px, py, 20, '#94A3B8', { sans: true, w: 400, ls: '3px', alpha: 0.52 * edgeFade });
+    // Thin horizontal sanitized scanline beneath each text
+    ctx.strokeStyle = `rgba(148, 163, 184, ${(0.16 * edgeFade).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px - 105, py + 17); ctx.lineTo(px + 105, py + 17); ctx.stroke();
+  }
+
+  // Feathered optical filter membrane right above coffee surface (smooth horizontal fade!)
+  const filtH = ctx.createLinearGradient(180, waterY - 34, W - 180, waterY - 34);
+  filtH.addColorStop(0.0, 'rgba(186, 200, 218, 0)');
+  filtH.addColorStop(0.18, 'rgba(186, 200, 218, 0.16)');
+  filtH.addColorStop(0.5, 'rgba(216, 226, 238, 0.22)');
+  filtH.addColorStop(0.82, 'rgba(186, 200, 218, 0.16)');
+  filtH.addColorStop(1.0, 'rgba(186, 200, 218, 0)');
+  ctx.fillStyle = filtH;
+  ctx.fillRect(180, waterY - 64, W - 360, 62);
+  txt('──  公关脱敏与事后美化滤镜 · EXPLICIT KNOWLEDGE  ──', W * 0.5, waterY - 32, 20, '#B0C0D4', { sans: true, w: 500, ls: '4px' });
+  ctx.restore();
+
+  // ── LOWER HALF: Rich Translucent Espresso Vessel Filled with Living Amber Tacit Knowledge ──
+  ctx.save();
+  // Vessel curved glass/porcelain cross-section silhouette
+  ctx.beginPath();
+  ctx.moveTo(270, waterY);
+  ctx.bezierCurveTo(270, 760, 440, 880, W * 0.5, 880);
+  ctx.bezierCurveTo(1480, 880, 1650, 760, 1650, waterY);
+  ctx.closePath();
+
+  const liqGrad = ctx.createRadialGradient(W * 0.5, 620, 40, W * 0.5, 660, 680);
+  liqGrad.addColorStop(0.0, `rgba(218, 134, 52, ${0.42 + tacitP * 0.26})`);
+  liqGrad.addColorStop(0.5, `rgba(116, 56, 20, ${0.58 + tacitP * 0.18})`);
+  liqGrad.addColorStop(1.0, 'rgba(28, 12, 5, 0.92)');
+  ctx.fillStyle = liqGrad;
+  ctx.fill();
+
+  // Vessel clip for glowing fluid convection currents & tacit particles
+  ctx.save();
+  ctx.clip();
+
+  // Organic swirling espresso convection ribbons (gold-amber fluid physics)
+  ctx.globalCompositeOperation = 'screen';
+  for (let c = 0; c < 6; c++) {
+    ctx.beginPath();
+    for (let x = 260; x <= 1660; x += 24) {
+      const u = (x - 260) / 1400;
+      const yy = 545 + c * 52 + Math.sin(u * 7.5 + t * (0.9 + c * 0.12) + c * 1.4) * (24 + c * 4)
+                 + Math.cos(u * 13 - t * 0.6) * 9;
+      if (x === 260) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.strokeStyle = `rgba(255, 198, 112, ${(0.08 + tacitP * 0.16) * (1 - c * 0.11)})`;
+    ctx.lineWidth = 3.2 - c * 0.3;
+    ctx.stroke();
+  }
+
+  // Luminous golden Tacit Knowledge filaments rising inside the liquid
+  for (const p of TACIT_FILAMENTS) {
+    const py = waterY + 28 + (((p.y - waterY - t * p.vy) % 380) + 380) % 380;
+    const px = p.x + Math.sin(t * 1.2 + p.ph) * p.amp;
+    const glowR = p.r * (4.2 + releaseP * 2.2);
+    const pg = ctx.createRadialGradient(px, py, 0, px, py, glowR);
+    pg.addColorStop(0, p.warm ? 'rgba(255, 244, 208, 0.95)' : 'rgba(255, 188, 96, 0.85)');
+    pg.addColorStop(0.45, 'rgba(246, 152, 56, 0.35)');
+    pg.addColorStop(1, 'rgba(246, 140, 40, 0)');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(px, py, glowR, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore(); // end liquid clip
+
+  // Ceramic cross-section rim stroke
+  ctx.strokeStyle = 'rgba(246, 212, 164, 0.42)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(270, waterY);
+  ctx.bezierCurveTo(270, 760, 440, 880, W * 0.5, 880);
+  ctx.bezierCurveTo(1480, 880, 1650, 760, 1650, waterY);
+  ctx.stroke();
+
+  // Animated velvety espresso crema wave surface
+  ctx.beginPath();
+  for (let x = 270; x <= 1650; x += 14) {
+    const wy = waterY + Math.sin(x * 0.014 + t * 2.1) * 5 + Math.cos(x * 0.028 - t * 1.4) * 2.5;
+    if (x === 270) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+  }
+  ctx.strokeStyle = '#F6C784';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // S08: Golden Tacit Knowledge silky steam wisps rising cleanly UP through the relaxed café surface!
+  if (releaseP > 0.01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let s = 0; s < 11; s++) {
+      const sx0 = 420 + s * 108;
+      const phase = t * (0.72 + (s % 3) * 0.14) + s * 1.4;
+      const h = (160 + (s % 3) * 58) * releaseP;
+      ctx.beginPath();
+      for (let k = 0; k <= 26; k++) {
+        const u = k / 26;
+        const yy = waterY - 4 - u * h;
+        const xx = sx0 + Math.sin(u * 4.5 - phase * 1.7) * (14 + u * 26);
+        if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+      }
+      const sg = ctx.createLinearGradient(sx0, waterY, sx0, waterY - h);
+      sg.addColorStop(0.0, 'rgba(255, 224, 152, 0)');
+      sg.addColorStop(0.28, `rgba(255, 214, 134, ${(0.28 * releaseP).toFixed(3)})`);
+      sg.addColorStop(0.75, `rgba(255, 192, 98, ${(0.12 * releaseP).toFixed(3)})`);
+      sg.addColorStop(1.0, 'rgba(255, 178, 76, 0)');
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = 10 + (s % 2) * 8;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Floating glowing labels inside the amber tacit depth
+  if (tacitP > 0.05) {
+    txt('暗知识 · TACIT KNOWLEDGE', W * 0.5, 588, 52, '#FFF5E0', { w: 700, ls: '6px', alpha: tacitP, glow: 'rgba(255,180,72,0.55)', glowBlur: 28 });
+    txt('MICHAEL POLANYI (1958) · "WE KNOW MORE THAN WE CAN TELL"', W * 0.5, 642, 18, '#F4C98B', { mono: true, w: 500, ls: '3px', alpha: tacitP * 0.85 });
+
+    const pillars = [
+      ['十字路口的真实犹豫', 565, 738],
+      ['没写进书里的隐蔽坑位', 960, 756],
+      ['未脱敏的行业直觉', 1355, 738],
+    ];
+    for (let i = 0; i < pillars.length; i++) {
+      const pa = easeOut(invLerp(LINE_MAP.S07.start + 1.4 + i * 0.9, LINE_MAP.S07.start + 2.5 + i * 0.9, t));
+      if (pa > 0) {
+        const [label, px, py] = pillars[i];
+        ctx.fillStyle = `rgba(255, 214, 134, ${pa * 0.9})`;
+        ctx.beginPath(); ctx.arc(px, py - 26, 4.5, 0, Math.PI * 2); ctx.fill();
+        txt(label, px, py, 24, '#FFE5BC', { sans: true, w: 500, ls: '2px', alpha: pa });
+      }
+    }
+  }
+
+  // Top Header
+  txt('信息纯度的真相', W * 0.5, 108, 58, '#FFF7EA', { w: 700, ls: '8px', alpha: topIn });
+  txt('为什么面对面喝一杯，比刷 100 篇公开干货更透彻', W * 0.5, 162, 22, '#BFA88E', { sans: true, w: 400, ls: '3px', alpha: topIn * 0.9 });
+
+  ctx.restore();
+  drawVignette(0.42);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 4: 深度跃迁 —— 三层对话水位 & 神经科学「脑间同步」双波锁频共振
+// =============================================================================
+function drawStage4(t, alpha) {
+  const st = ST_MAP[4];
+  const localT = t - st.start;
+
+  const l1P = easeOut(invLerp(LINE_MAP.S10.start, LINE_MAP.S10.start + 1.4, t));
+  const l2P = easeOut(invLerp(LINE_MAP.S10.start + 4.4, LINE_MAP.S10.start + 5.8, t));
+  const l3P = easeOut(invLerp(LINE_MAP.S11.start, LINE_MAP.S11.start + 1.8, t));
+  // Kuramoto Phase-Lock progression (0 = chaotic detuned waves -> 1 = pure synchronized golden standing wave!)
+  const syncP = easeInOut(invLerp(LINE_MAP.S11.start + 3.4, LINE_MAP.S11.end - 1.2, t));
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Deep acoustic resonance chamber backdrop (shifts warmer & more radiant as brain synchrony locks!)
+  const bg = ctx.createRadialGradient(W * 0.5, 710, 40, W * 0.5, 580, 1050);
+  bg.addColorStop(0, `rgba(${Math.round(lerp(36, 84, syncP))}, ${Math.round(lerp(24, 52, syncP))}, ${Math.round(lerp(18, 22, syncP))}, 1)`);
+  bg.addColorStop(0.55, '#130F0D');
+  bg.addColorStop(1, '#080605');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Left vertical depth ruler (0 min -> 20 min -> 40 min) with generous separation from waveforms!
+  const rx = 108;
+  ctx.strokeStyle = 'rgba(244, 198, 134, 0.25)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(rx, 245); ctx.lineTo(rx, 835); ctx.stroke();
+
+  // Descending warm golden depth indicator orb
+  const probeY = lerp(295, lerp(510, 735, l3P), Math.max(l2P, l3P));
+  const pg = ctx.createRadialGradient(rx, probeY, 0, rx, probeY, 26);
+  pg.addColorStop(0, '#FFF6E0');
+  pg.addColorStop(0.4, 'rgba(255, 196, 102, 0.65)');
+  pg.addColorStop(1, 'rgba(255, 180, 80, 0)');
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.arc(rx, probeY, 26, 0, Math.PI * 2); ctx.fill();
+
+  const x0 = 468, x1 = 1790;
+
+  // ── LAYER 1: 表层寒暄 (0–10 min · High-frequency jagged choppy waves, armor ON) ──
+  const y1 = 305;
+  ctx.save();
+  const a1 = 0.25 + l1P * 0.75 - l3P * 0.45;
+  ctx.globalAlpha *= clamp(a1, 0.22, 1.0);
+  txt('L1 · 0–10 MIN', rx + 18, y1 - 14, 17, '#94A3B8', { mono: true, align: 'left' });
+  txt('社交盔甲 / 头衔寒暄', rx + 18, y1 + 14, 21, '#CBD5E1', { sans: true, w: 500, align: 'left' });
+
+  for (let w = 0; w < 2; w++) {
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += 6) {
+      const u = (x - x0) / (x1 - x0);
+      const env = Math.sin(u * Math.PI);
+      const f = w === 0 ? 0.048 : 0.067;
+      const spd = w === 0 ? 4.2 : -5.6;
+      const yy = y1 + (Math.sin(x * f + t * spd) * 16 + Math.sin(x * f * 2.1 - t * 3.1) * 8) * env;
+      if (x === x0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.strokeStyle = w === 0 ? 'rgba(148, 163, 184, 0.72)' : 'rgba(120, 140, 165, 0.48)';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Subtle depth divider
+  ctx.strokeStyle = 'rgba(255, 224, 178, 0.08)';
+  ctx.beginPath(); ctx.moveTo(x0, 405); ctx.lineTo(x1, 405); ctx.stroke();
+
+  // ── LAYER 2: 一手体感 (10–25 min · Calmer, converging waves, armor melting) ──
+  const y2 = 505;
+  ctx.save();
+  const a2 = 0.12 + l2P * 0.88 - l3P * 0.32;
+  ctx.globalAlpha *= clamp(a2, 0.14, 1.0);
+  txt('L2 · 10–25 MIN', rx + 18, y2 - 14, 17, '#D4A574', { mono: true, align: 'left' });
+  txt('真正在做的事与困惑', rx + 18, y2 + 14, 21, '#F2D3A8', { sans: true, w: 500, align: 'left' });
+
+  for (let w = 0; w < 2; w++) {
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += 6) {
+      const u = (x - x0) / (x1 - x0);
+      const env = Math.sin(u * Math.PI);
+      const f = w === 0 ? 0.022 : 0.026;
+      const yy = y2 + Math.sin(x * f - t * 2.6 + w * 1.4) * 28 * env;
+      if (x === x0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.strokeStyle = w === 0 ? 'rgba(244, 176, 102, 0.78)' : 'rgba(138, 198, 206, 0.65)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255, 224, 178, 0.08)';
+  ctx.beginPath(); ctx.moveTo(x0, 608); ctx.lineTo(x1, 608); ctx.stroke();
+
+  // ── LAYER 3: DEEP TALK (25–45 min · TRUE KURAMOTO PHASE-LOCK / BRAIN SYNCHRONY!) ──
+  const y3 = 735;
+  ctx.save();
+  ctx.globalAlpha *= clamp(0.10 + l3P * 0.90, 0.10, 1.0);
+  txt('L3 · 25–45 MIN', rx + 18, y3 - 18, 18, '#FFD992', { mono: true, align: 'left', glow: 'rgba(255,196,92,0.5)', glowBlur: 14 });
+  txt('DEEP TALK · 脑间同步', rx + 18, y3 + 14, 23, '#FFF5E0', { sans: true, w: 700, align: 'left' });
+
+  // Draw Person A Wave (Warm Coral-Amber) & Person B Wave (Luminous Teal -> Gold as syncP -> 1)
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+
+  const freqBase = 0.0135;
+  const freqA = lerp(0.0112, freqBase, syncP);
+  const freqB = lerp(0.0176, freqBase, syncP);
+  const phaseDiff = lerp(2.15, 0.0, syncP);
+  const amp = lerp(42, 68, syncP);
+
+  const evalA = (x) => {
+    const u = (x - x0) / (x1 - x0);
+    return y3 + Math.sin(x * freqA - t * 2.4) * amp * Math.sin(u * Math.PI);
+  };
+  const evalB = (x) => {
+    const u = (x - x0) / (x1 - x0);
+    return y3 + Math.sin(x * freqB - t * 2.4 + phaseDiff) * amp * Math.sin(u * Math.PI);
+  };
+
+  // Translucent golden interference ribbon between Wave A and Wave B
+  ctx.beginPath();
+  for (let x = x0; x <= x1; x += 8) {
+    const yy = evalA(x);
+    if (x === x0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+  }
+  for (let x = x1; x >= x0; x -= 8) {
+    ctx.lineTo(x, evalB(x));
+  }
+  ctx.closePath();
+  ctx.fillStyle = `rgba(255, 200, 102, ${0.09 + (1 - syncP) * 0.08})`;
+  ctx.fill();
+
+  // Wave A (Warm Amber)
+  ctx.beginPath();
+  for (let x = x0; x <= x1; x += 6) {
+    const yy = evalA(x);
+    if (x === x0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+  }
+  ctx.strokeStyle = 'rgba(255, 174, 84, 0.92)';
+  ctx.lineWidth = lerp(3.2, 4.6, syncP);
+  ctx.stroke();
+
+  // Wave B (Teal transitioning seamlessly into radiant Champagne-Gold on lock!)
+  ctx.beginPath();
+  for (let x = x0; x <= x1; x += 6) {
+    const yy = evalB(x);
+    if (x === x0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+  }
+  const rB = Math.round(lerp(96, 255, syncP));
+  const gB = Math.round(lerp(212, 232, syncP));
+  const bB = Math.round(lerp(220, 168, syncP));
+  ctx.strokeStyle = `rgba(${rB}, ${gB}, ${bB}, 0.92)`;
+  ctx.lineWidth = lerp(3.2, 4.6, syncP);
+  ctx.stroke();
+
+  // Radiant Golden Resonance Aura + Constructive Interference Nodes once phase-locked!
+  if (syncP > 0.35) {
+    const lockA = easeOut((syncP - 0.35) / 0.65);
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += 6) {
+      const yy = (evalA(x) + evalB(x)) * 0.5;
+      if (x === x0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    }
+    ctx.strokeStyle = `rgba(255, 224, 140, ${lockA * 0.35})`;
+    ctx.lineWidth = 22 * lockA;
+    ctx.stroke();
+
+    // Glowing golden crests along the synchronized standing wave
+    for (let k = 1; k <= 5; k++) {
+      const cx = lerp(x0, x1, k / 6);
+      const cy = (evalA(cx) + evalB(cx)) * 0.5;
+      const ng = ctx.createRadialGradient(cx, cy, 0, cx, cy, 38 * lockA);
+      ng.addColorStop(0, `rgba(255, 252, 234, ${lockA * 0.95})`);
+      ng.addColorStop(0.4, `rgba(255, 198, 92, ${lockA * 0.45})`);
+      ng.addColorStop(1, 'rgba(255, 170, 60, 0)');
+      ctx.fillStyle = ng;
+      ctx.beginPath(); ctx.arc(cx, cy, 38 * lockA, 0, Math.PI * 2); ctx.fill();
+    }
+
+    txt('锁频共振 · INTER-BRAIN SYNCHRONY', (x0 + x1) * 0.5, 845, 22, '#FFE4A8', { mono: true, w: 600, ls: '4px', alpha: lockA });
+  }
+  ctx.restore();
+  ctx.restore();
+
+  // Top Header
+  const hIn = easeOut(invLerp(0.0, 1.0, localT));
+  txt('从 Coffee Chat 到 Deep Talk', W * 0.5, 104, 58, '#FFF7EA', { w: 700, ls: '6px', alpha: hIn });
+  txt('判断逻辑  ·  人生取舍  ·  理想生活方式的深度共振', W * 0.5, 158, 22, '#E4BC82', { sans: true, w: 400, ls: '4px', alpha: hIn * 0.92 });
+
+  drawVignette(0.42);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 5: Deep Talk 终极价值 —— 3D 透视认知等高线地图 × 双向校准照亮暗礁
+// =============================================================================
+function terrainH(u, v) {
+  // Smooth organic alpine/valley cognitive landscape with 2 hidden dangerous reefs
+  const ridge = Math.sin(u * 4.4 + 0.5) * Math.cos(v * 3.2 - 0.3) * 0.55;
+  const peak1 = 1.05 * Math.exp(-((u - 0.34) ** 2 / 0.018 + (v - 0.58) ** 2 / 0.025)); // hidden reef 1
+  const peak2 = 0.92 * Math.exp(-((u - 0.66) ** 2 / 0.020 + (v - 0.36) ** 2 / 0.022)); // hidden reef 2
+  const valley = -0.35 * Math.exp(-((u - 0.52) ** 2 / 0.04 + (v - 0.52) ** 2 / 0.05));
+  return ridge + peak1 + peak2 + valley;
+}
+
+function projectTerrain(u, v, h, t) {
+  // Elevated dramatic 3D tilted perspective filling the full golden center of 16:9!
+  const x3 = (u - 0.5) * 1720;
+  const z3 = (v - 0.5) * 1080;
+  const y3 = -h * 168;
+  const yaw = Math.sin(t * 0.16) * 0.08;
+  const xr = x3 * Math.cos(yaw) - z3 * Math.sin(yaw);
+  const zr = x3 * Math.sin(yaw) + z3 * Math.cos(yaw) + 1180;
+  const fov = 1120;
+  const sc = fov / Math.max(220, zr);
+  return {
+    x: W * 0.5 + xr * sc,
+    y: 472 + (y3 + 220) * sc * 0.80 - (v - 0.5) * 195,
+    sc,
+  };
+}
+
+function drawStage5(t, alpha) {
+  const st = ST_MAP[5];
+  const localT = t - st.start;
+  const scanP = easeInOut(invLerp(LINE_MAP.S13.start + 1.5, LINE_MAP.S14.start + 3.2, t));
+  const mutualP = easeInOut(invLerp(LINE_MAP.S14.start + 3.4, LINE_MAP.S14.end - 0.4, t));
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Deep espresso-indigo gallery backdrop
+  const bg = ctx.createRadialGradient(W * 0.5, 480, 60, W * 0.5, 540, 1120);
+  bg.addColorStop(0, '#1C1511');
+  bg.addColorStop(0.55, '#0F0C0A');
+  bg.addColorStop(1, '#070504');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const NX = 52, NZ = 32;
+
+  // Draw 3D perspective topographic wireframe mesh
+  ctx.save();
+  // Longitudinal lines (v = const)
+  for (let iz = 0; iz <= NZ; iz++) {
+    const v = iz / NZ;
+    ctx.beginPath();
+    for (let ix = 0; ix <= NX; ix++) {
+      const u = ix / NX;
+      const h = terrainH(u, v);
+      const pt = projectTerrain(u, v, h, t);
+      if (ix === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+    }
+    // Foggy cool slate in uncharted zone -> warm illuminated gold as scanP sweeps from right to left!
+    const lit = clamp((1 - v + scanP * 1.45 - 0.55) * 1.6, 0, 1);
+    const r = Math.round(lerp(115, 248, lit));
+    const g = Math.round(lerp(132, 194, lit));
+    const b = Math.round(lerp(156, 112, lit));
+    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.14 + lit * 0.24})`;
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+  }
+  // Cross lines (u = const)
+  for (let ix = 0; ix <= NX; ix += 2) {
+    const u = ix / NX;
+    ctx.beginPath();
+    for (let iz = 0; iz <= NZ; iz++) {
+      const v = iz / NZ;
+      const h = terrainH(u, v);
+      const pt = projectTerrain(u, v, h, t);
+      if (iz === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = `rgba(218, 174, 118, ${0.09 + scanP * 0.14})`;
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
+
+  // Luminous Golden Walked Trail (Person B's already-navigated contour path curving cleanly around the reefs!)
+  if (scanP > 0.02) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const steps = 80;
+    const trailPt = (s) => {
+      const u = lerp(0.14, 0.88, s);
+      const v = 0.50 + Math.sin(s * Math.PI * 2.0) * 0.24;
+      return projectTerrain(u, v, terrainH(u, v) + 0.08, t);
+    };
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps;
+      if (s > scanP) break;
+      const pt = trailPt(s);
+      if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = 'rgba(255, 186, 82, 0.34)';
+    ctx.lineWidth = 16;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FFE8B6';
+    ctx.lineWidth = 3.8;
+    ctx.stroke();
+
+    // Moving golden scout light at the front of the revealed trail
+    const head = trailPt(scanP);
+    const hg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 52);
+    hg.addColorStop(0, 'rgba(255, 252, 236, 0.98)');
+    hg.addColorStop(0.35, 'rgba(255, 198, 96, 0.55)');
+    hg.addColorStop(1, 'rgba(255, 160, 60, 0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(head.x, head.y, 52, 0, Math.PI * 2); ctx.fill();
+
+    // Illuminate the 2 Hidden Reefs with crisp coral-red warning rings once revealed!
+    const reefs = [
+      { u: 0.34, v: 0.58, label: '隐藏暗礁 · 认知盲区', th: 0.38 },
+      { u: 0.66, v: 0.36, label: '高成本试错坑', th: 0.72 },
+    ];
+    for (const rf of reefs) {
+      const ra = easeOut(invLerp(rf.th, rf.th + 0.22, scanP));
+      if (ra > 0) {
+        const pt = projectTerrain(rf.u, rf.v, terrainH(rf.u, rf.v), t);
+        const pulse = 1 + Math.sin(t * 3.5) * 0.14;
+        ctx.strokeStyle = `rgba(249, 115, 82, ${ra * 0.9})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.ellipse(pt.x, pt.y, 26 * pulse, 12 * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = `rgba(255, 148, 114, ${ra})`;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2); ctx.fill();
+        txt(rf.label, pt.x, pt.y - 34, 21, '#FCA591', { sans: true, w: 600, ls: '2px', alpha: ra });
+      }
+    }
+
+    // Mutual Calibration Return Arc (Cyan-Ivory fresh frontline ray firing back to light up Person B's blind spot!)
+    if (mutualP > 0.02) {
+      const pStart = projectTerrain(0.14, 0.50, terrainH(0.14, 0.50) + 0.1, t);
+      const pEnd   = projectTerrain(0.84, 0.72, terrainH(0.84, 0.72) + 0.1, t);
+      ctx.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const s = i / 48;
+        if (s > mutualP) break;
+        const ax = lerp(pStart.x, pEnd.x, s);
+        const ay = lerp(pStart.y, pEnd.y, s) - Math.sin(s * Math.PI) * 195;
+        if (i === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+      }
+      ctx.strokeStyle = 'rgba(130, 224, 232, 0.85)';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      if (mutualP > 0.65) {
+        const ma = easeOut((mutualP - 0.65) / 0.35);
+        const bg2 = ctx.createRadialGradient(pEnd.x, pEnd.y, 0, pEnd.x, pEnd.y, 64);
+        bg2.addColorStop(0, `rgba(180, 246, 252, ${ma * 0.9})`);
+        bg2.addColorStop(1, 'rgba(110, 210, 220, 0)');
+        ctx.fillStyle = bg2;
+        ctx.beginPath(); ctx.arc(pEnd.x, pEnd.y, 64, 0, Math.PI * 2); ctx.fill();
+        txt('新鲜一线视角 → 照亮对方盲区', W * 0.5, 310, 24, '#A8ECF2', { sans: true, w: 600, ls: '3px', alpha: ma, glow: 'rgba(120,220,235,0.4)', glowBlur: 16 });
+      }
+    }
+    ctx.restore();
+  }
+
+  // Origin & Horizon anchor markers (cleanly offset below the trail)
+  const pOrigin = projectTerrain(0.14, 0.50, terrainH(0.14, 0.50) + 0.1, t);
+  const pFuture = projectTerrain(0.88, 0.50, terrainH(0.88, 0.50) + 0.1, t);
+  txt('你的当下原点', pOrigin.x - 16, pOrigin.y + 52, 23, '#E2E8F0', { sans: true, w: 600 });
+  txt('对方走通的等高线', pFuture.x + 12, pFuture.y + 58, 23, '#FFD992', { sans: true, w: 600 });
+
+  ctx.restore();
+
+  // Top Header
+  const hIn = easeOut(invLerp(0.0, 1.0, localT));
+  txt('互相借用认知地图', W * 0.5, 106, 60, '#FFF7EA', { w: 700, ls: '8px', alpha: hIn });
+  txt('不是单向索取答案  ·  而是提前点亮暗礁的双向校准', W * 0.5, 162, 22, '#D8B788', { sans: true, w: 400, ls: '4px', alpha: hIn * 0.92 });
+
+  drawVignette(0.46);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 6: 三条反功利实操原则 —— 俯拍胡桃木咖啡桌 × 3 枚天然软木杯垫实体物理动效
+// =============================================================================
+function drawCoasterBase(cx, cy, r, alpha) {
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  // Warm drop shadow on walnut wood
+  ctx.fillStyle = 'rgba(8, 4, 2, 0.55)';
+  ctx.beginPath(); ctx.arc(cx + 12, cy + 16, r + 4, 0, Math.PI * 2); ctx.fill();
+
+  // Embossed natural linen-cork coaster disc
+  const cg = ctx.createRadialGradient(cx - r * 0.28, cy - r * 0.28, 12, cx, cy, r);
+  cg.addColorStop(0, '#3C2A1E');
+  cg.addColorStop(0.75, '#261911');
+  cg.addColorStop(1, '#1A100A');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+
+  // Subtle brass inlaid ring
+  ctx.strokeStyle = 'rgba(244, 198, 126, 0.42)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(cx, cy, r - 12, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 226, 178, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, r - 22, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+function drawStage6(t, alpha) {
+  const st = ST_MAP[6];
+  const localT = t - st.start;
+
+  // Synchronize 3 coasters with S16 & S17
+  const c1 = easeOut(invLerp(LINE_MAP.S16.start - 0.1, LINE_MAP.S16.start + 1.2, t));
+  const c2 = easeOut(invLerp(LINE_MAP.S16.start + 6.4, LINE_MAP.S16.start + 7.7, t));
+  const c3 = easeOut(invLerp(LINE_MAP.S17.start - 0.1, LINE_MAP.S17.start + 1.2, t));
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Overhead rich sunlit walnut tabletop!
+  ctx.drawImage(woodCanvas, 0, 0);
+
+  const R = 178;
+  const cy = 505;
+  const xs = [415, 960, 1505];
+
+  // ── COASTER 1: 带着“具体真问题” (Optical brass lens focusing scattered rays into one golden beam) ──
+  const a1 = 0.22 + c1 * 0.78;
+  drawCoasterBase(xs[0], cy, R, a1);
+  ctx.save();
+  ctx.globalAlpha *= a1;
+  const cx1 = xs[0];
+  // Scattered rays entering from left -> focused through lens to single luminous point on right!
+  for (let i = -3; i <= 3; i++) {
+    const sy = cy + i * 24;
+    ctx.strokeStyle = 'rgba(180, 198, 214, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx1 - 125, sy); ctx.lineTo(cx1 - 12, sy * 0.85 + cy * 0.15); ctx.stroke();
+
+    // Focused golden beam
+    const bx = lerp(cx1 - 12, cx1 + 88, c1);
+    const by = lerp(sy * 0.85 + cy * 0.15, cy, c1);
+    ctx.strokeStyle = 'rgba(255, 206, 114, 0.75)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath(); ctx.moveTo(cx1 - 12, sy * 0.85 + cy * 0.15); ctx.lineTo(bx, by); ctx.stroke();
+  }
+  // Vertical crystal lens curve
+  ctx.strokeStyle = '#FCE2B6';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(cx1 - 12, cy - 82);
+  ctx.quadraticCurveTo(cx1 + 8, cy, cx1 - 12, cy + 82);
+  ctx.quadraticCurveTo(cx1 - 32, cy, cx1 - 12, cy - 82);
+  ctx.stroke();
+  // Radiant focal spark
+  if (c1 > 0.4) {
+    const fg = ctx.createRadialGradient(cx1 + 88, cy, 0, cx1 + 88, cy, 34);
+    fg.addColorStop(0, '#FFFDF2');
+    fg.addColorStop(0.4, 'rgba(255, 198, 96, 0.65)');
+    fg.addColorStop(1, 'rgba(255, 170, 60, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.arc(cx1 + 88, cy, 34, 0, Math.PI * 2); ctx.fill();
+  }
+  txt('01', cx1, cy - 124, 20, '#D4A86A', { mono: true, w: 600, ls: '3px' });
+  txt('带一个具体真问题', cx1, cy + 236, 30, '#FFF5E4', { w: 700, ls: '2px' });
+  txt('拒绝泛问 · 好问题是最好的入场券', cx1, cy + 278, 19, '#D8BC98', { sans: true, w: 400 });
+  ctx.restore();
+
+  // ── COASTER 2: 平等视野交换 (Continuous luminous ∞ exchange between two top-down espresso cups) ──
+  const a2 = 0.22 + c2 * 0.78;
+  drawCoasterBase(xs[1], cy, R, a2);
+  ctx.save();
+  ctx.globalAlpha *= a2;
+  const cx2 = xs[1];
+  // Glowing ∞ infinity exchange loop
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.beginPath();
+  for (let i = 0; i <= 120; i++) {
+    const a = (i / 120) * Math.PI * 2;
+    const denom = 1 + Math.sin(a) * Math.sin(a);
+    const lx = cx2 + (116 * Math.cos(a)) / denom;
+    const ly = cy + (108 * Math.sin(a) * Math.cos(a)) / denom;
+    if (i === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+  }
+  ctx.strokeStyle = 'rgba(255, 200, 108, 0.72)';
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  // Two opposing golden energy pulses orbiting the ∞ exchange path
+  for (let k = 0; k < 2; k++) {
+    const a = (t * 1.9 + k * Math.PI) % (Math.PI * 2);
+    const denom = 1 + Math.sin(a) * Math.sin(a);
+    const px = cx2 + (116 * Math.cos(a)) / denom;
+    const py = cy + (108 * Math.sin(a) * Math.cos(a)) / denom;
+    const og = ctx.createRadialGradient(px, py, 0, px, py, 20);
+    og.addColorStop(0, '#FFFDF4');
+    og.addColorStop(0.5, 'rgba(255, 196, 98, 0.55)');
+    og.addColorStop(1, 'rgba(255, 170, 60, 0)');
+    ctx.fillStyle = og;
+    ctx.beginPath(); ctx.arc(px, py, 20, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // Two miniature overhead ceramic espresso cups at the two foci
+  for (const dx of [-62, 62]) {
+    ctx.fillStyle = '#F6EFE4';
+    ctx.beginPath(); ctx.arc(cx2 + dx, cy, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6E3A18';
+    ctx.beginPath(); ctx.arc(cx2 + dx, cy, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#EED4B0';
+    ctx.beginPath(); ctx.arc(cx2 + dx - 2, cy, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  txt('02', cx2, cy - 124, 20, '#D4A86A', { mono: true, w: 600, ls: '3px' });
+  txt('先交出你的一手观察', cx2, cy + 236, 30, '#FFF5E4', { w: 700, ls: '2px' });
+  txt('单向索取 → 平等的视野交换', cx2, cy + 278, 19, '#D8BC98', { sans: true, w: 400 });
+  ctx.restore();
+
+  // ── COASTER 3: 限时 30–45 分钟 (Warm Brass Pocket-Watch Dial Sweeping Cleanly to 40 MIN) ──
+  const a3 = 0.22 + c3 * 0.78;
+  drawCoasterBase(xs[2], cy, R, a3);
+  ctx.save();
+  ctx.globalAlpha *= a3;
+  const cx3 = xs[2];
+  // Brass watch ticks
+  for (let m = 0; m < 12; m++) {
+    const ang = (m / 12) * Math.PI * 2 - Math.PI / 2;
+    const r0 = m % 3 === 0 ? 92 : 100;
+    ctx.strokeStyle = m % 3 === 0 ? '#F6D39A' : 'rgba(244, 198, 134, 0.45)';
+    ctx.lineWidth = m % 3 === 0 ? 2.6 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx3 + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+    ctx.lineTo(cx3 + Math.cos(ang) * 112, cy + Math.sin(ang) * 112);
+    ctx.stroke();
+  }
+  // Golden 40-minute shaded sector (sweeping cleanly from 0 -> 40 min = 240 deg)
+  const sweepAng = -Math.PI / 2 + lerp(0, (40 / 60) * Math.PI * 2, c3);
+  ctx.fillStyle = 'rgba(255, 196, 98, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(cx3, cy);
+  ctx.arc(cx3, cy, 98, -Math.PI / 2, sweepAng);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp glowing arc along perimeter
+  ctx.strokeStyle = '#FFD98E';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx3, cy, 98, -Math.PI / 2, sweepAng);
+  ctx.stroke();
+
+  // Animated watch hand
+  ctx.strokeStyle = '#FFF5E0';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx3, cy);
+  ctx.lineTo(cx3 + Math.cos(sweepAng) * 86, cy + Math.sin(sweepAng) * 86);
+  ctx.stroke();
+  ctx.fillStyle = '#FFD98E';
+  ctx.beginPath(); ctx.arc(cx3, cy, 6, 0, Math.PI * 2); ctx.fill();
+
+  txt('40m', cx3 + 38, cy + 12, 26, '#FFE3AC', { mono: true, w: 600 });
+  txt('03', cx3, cy - 124, 20, '#D4A86A', { mono: true, w: 600, ls: '3px' });
+  txt('克制在 30–45 分钟', cx3, cy + 236, 30, '#FFF5E4', { w: 700, ls: '2px' });
+  txt('体面收尾 · 留一点意犹未尽的余温', cx3, cy + 278, 19, '#D8BC98', { sans: true, w: 400 });
+  ctx.restore();
+
+  // Top Header
+  const hIn = easeOut(invLerp(0.0, 1.0, localT));
+  txt('普通人的三条反功利原则', W * 0.5, 118, 58, '#FFF7EA', { w: 700, ls: '8px', alpha: hIn });
+  txt('HOW TO TURN A COFFEE INTO A REAL BREAKTHROUGH', W * 0.5, 174, 18, '#D8B788', { mono: true, w: 500, ls: '4px', alpha: hIn * 0.85 });
+
+  drawSunbeamsAndDust(t, 0.72, 0.25);
+  drawVignette(0.45);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 7: 温暖日落收尾 —— 喝过半杯的双咖啡杯 × 蒸汽金桥 × 金句留白
+// =============================================================================
+function drawStage7(t, alpha) {
+  const st = ST_MAP[7];
+  const localT = t - st.start;
+  const quoteIn = easeOut(invLerp(0.6, 2.4, localT));
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Rich sunset café wall & walnut table
+  ctx.drawImage(cafeWallCanvas, 0, 0);
+  // Warm golden-hour sunset tint over window
+  const sunWash = ctx.createRadialGradient(420, 180, 40, 560, 260, 960);
+  sunWash.addColorStop(0, 'rgba(255, 176, 86, 0.34)');
+  sunWash.addColorStop(0.55, 'rgba(218, 112, 46, 0.14)');
+  sunWash.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sunWash;
+  ctx.fillRect(0, 0, W, 500);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 405, W, H - 405); ctx.clip();
+  ctx.drawImage(woodCanvas, 0, 395);
+  ctx.restore();
+
+  // Gentle slow zoom-out breathing close
+  const sc = 1.03 - Math.min(0.04, localT * 0.004);
+  ctx.save();
+  ctx.translate(W * 0.5, H * 0.55);
+  ctx.scale(sc, sc);
+  ctx.translate(-W * 0.5, -H * 0.55);
+
+  // Two coffee cups now gently drunk to half-level (evidence of a rich 40-min conversation!)
+  drawCoffeeCup(640, 685, 1.15, t, { handleSide: -1, fillLevel: 0.48, cupTint: '#EFE6D8', seed: 7.4, steamDrift: 46, steamAlpha: 0.72 });
+  drawCoffeeCup(1280, 685, 1.15, t, { handleSide: 1,  fillLevel: 0.44, cupTint: '#E2D0BD', cupShade: '#9B826C', seed: 2.9, steamDrift: -46, steamAlpha: 0.72 });
+
+  // Intertwining sunset steam bridge linking both cups softly in golden light
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let r = 0; r < 2; r++) {
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const u = i / 50;
+      const ax = lerp(640, 1280, u);
+      const ay = 575 - Math.sin(u * Math.PI) * (128 + r * 22) + Math.sin(u * 6 - t * 1.4 + r * 2) * 12 * Math.sin(u * Math.PI);
+      if (i === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+    }
+    ctx.strokeStyle = r === 0 ? 'rgba(255, 212, 134, 0.44)' : 'rgba(255, 184, 96, 0.24)';
+    ctx.lineWidth = r === 0 ? 5 : 14;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Timeless closing gallery calligraphy
+  txt('不缺标准答案，缺的是真实参照系', W * 0.5, 206, 62, '#FFF8EC', { w: 700, ls: '6px', alpha: quoteIn, glow: 'rgba(255,186,92,0.42)', glowBlur: 32 });
+  txt('下次遇到让你好奇的人，不妨约一杯咖啡', W * 0.5, 282, 28, '#F4C98B', { sans: true, w: 400, ls: '5px', alpha: quoteIn * 0.92 });
+
+  ctx.restore();
+  drawSunbeamsAndDust(t, 1.15, 0.72);
+  drawVignette(0.50);
+  ctx.restore();
+}
+
+// =============================================================================
+// 3. MASTER CONTINUOUS COMPOSITOR (Cross-dissolve between all 7 stages)
+// =============================================================================
+const DRAWERS = {
+  1: drawStage1,
+  2: drawStage2,
+  3: drawStage3,
+  4: drawStage4,
+  5: drawStage5,
+  6: drawStage6,
+  7: drawStage7,
+};
+
+window.renderFrame = function(t) {
+  ctx.fillStyle = '#0D0805';
+  ctx.fillRect(0, 0, W, H);
+
+  const FADE = 0.65;
+  for (const s of TL.stages) {
+    const enter = s.stage === 1 ? 1.0 : easeInOut(invLerp(s.start - FADE * 0.5, s.start + FADE * 0.5, t));
+    const exit  = s.stage === 7 ? 1.0 : 1.0 - easeInOut(invLerp(s.end - FADE * 0.5, s.end + FADE * 0.5, t));
+    const a = enter * exit;
+    if (a > 0.004) {
+      DRAWERS[s.stage](t, a);
+    }
+  }
+
+  // Smooth global fade-in (0.35s) and gentle sunset fade-out (1.1s)
+  const gIn = easeOut(invLerp(0.0, 0.35, t));
+  const gOut = 1.0 - easeInOut(invLerp(TL.total_duration - 1.15, TL.total_duration, t));
+  const fadeMask = 1.0 - gIn * gOut;
+  if (fadeMask > 0.002) {
+    ctx.fillStyle = `rgba(8, 5, 3, ${clamp(fadeMask, 0, 1)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+};
+
+window.__ready = true;
+</script>
+</body>
+</html>
