@@ -1,0 +1,77 @@
+{
+  "title": "Episode Title Placeholder",
+  "output_name": "Episode_Output_60fps",
+  "fps": 60,
+  "width": 1920,
+  "height": 1080,
+  "seed": 52136,
+  "gaps": {
+    "default_gap": 0.16,
+    "lead_in": 0.06,
+    "S03": 0.96,
+    "S08": 0.96,
+    "S21": 0.56,
+    "S22": 2.30
+  },
+  "stages": [
+    { "code": "COLD", "stage": 0, "first_line": "S01", "title": "冷启动暴击" },
+    { "code": "CH01", "stage": 1, "after_line": "S03", "silence_dur": 0.28, "first_line": "S04", "title": "壹 · 第一幕" },
+    { "code": "CH02", "stage": 2, "after_line": "S08", "silence_dur": 0.28, "first_line": "S09", "title": "贰 · 第二幕" }
+  ],
+  "finale_silence": {
+    "after_line": "S21",
+    "before_line": "S22",
+    "pad_after": 0.04,
+    "pad_before": 0.02
+  },
+  "movements": [
+    {
+      "name": "Movement I - Cold Open & Pulse",
+      "file": "assets/imported/bgm/bgm_act012_pulse.mp3",
+      "src_start": 0.0,
+      "timeline_start": "start",
+      "timeline_end": "stage:CH02:slam_at",
+      "level_ratio": 0.39,
+      "vocal_carve": true,
+      "fade_in": 0.05,
+      "fade_out": 0.04
+    },
+    {
+      "name": "Movement II - Symphonic Drive",
+      "file": "assets/imported/bgm/bgm_act34_symphony.mp3",
+      "src_start": 120.0,
+      "timeline_start": "stage:CH02:slam_at",
+      "timeline_end": "finale_silence:start",
+      "level_ratio": 0.36,
+      "vocal_carve": true,
+      "taper_tail_sec": 8.0,
+      "taper_tail_gain": 0.78,
+      "fade_in": 0.04,
+      "fade_out": 0.03
+    },
+    {
+      "name": "Movement III - Concert Piano Resolution",
+      "file": "assets/imported/bgm/bgm_finale_piano.mp3",
+      "src_start": 194.2,
+      "timeline_start": "line:S22:start",
+      "timeline_end": "end",
+      "level_ratio": 0.38,
+      "vocal_carve": false,
+      "fade_in": 0.08,
+      "fade_out": 1.40
+    }
+  ],
+  "foley": [
+    { "type": "blade_rip", "at": 0.03, "gain": 0.95 },
+    { "type": "slr_shutter", "at": 0.35, "repeat": 4, "step": 0.70, "gain": 0.92, "pan": -0.22, "pan_step": 0.14 },
+    { "type": "wax_stamp", "at": "line:S01:0.74", "gain": 1.05 },
+    { "type": "timpani_slam", "at": "stage:CH01:slam_at", "gain": 1.0 },
+    { "type": "timpani_slam", "at": "stage:CH02:slam_at", "gain": 1.0 }
+  ],
+  "mix": {
+    "voice_gain": 1.12,
+    "duck_depth": 0.56,
+    "sfx_gain": 0.78,
+    "tail_boost": 1.35
+  }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-V6 JianYing Pro Draft Exporter — reads src/timeline_meta.json and src/subtitles.json,
+V6.6 JianYing Pro Draft Exporter — reads src/timeline_meta.json and src/subtitles.json,
 auto-detects native FPS (60fps) from rendered MP4, and pins the draft at index 0.
 """
 import json
@@ -8,6 +8,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import Optional
 
 JIANYING_SCRIPTS = os.environ.get(
     "JIANYING_SKILL_SCRIPTS",
@@ -21,7 +22,7 @@ META_PATH = ROOT / "src/timeline_meta.json"
 SUB_PATH = ROOT / "src/subtitles.json"
 
 
-def find_cover(root: Path) -> Path | None:
+def find_cover(root: Path) -> Optional[Path]:
     for rel in ("assets/generated/cover_16x9.png", "assets/generated/cover_9x16.png", "assets/generated/cover.png"):
         p = root / rel
         if p.exists():

@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>巫师财经风｜把方向盘抢回来：高能动性 (v2 Final Master)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #050608; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="out" width="1920" height="1080"></canvas>
+<script src="./canvas-kit.js"></script>
+<script src="./timeline.js"></script>
+<script>
+// =============================================================================
+// #Vibe知识大赏 · 《把方向盘抢回来：高能动性》 (巫师财经级快剪视觉盛宴 v2 Final)
+// 四大物理材质剧场：红黑资本档案室 / 暖米白历史牛皮纸 / 3D观念宇宙星图 / 黑金RPG飞轮
+// Clean Feed 契约：底部 Y=865..1080 绝对留白无硬字幕，交由剪映 Pro 独立双色字幕轨渲染
+// 剪辑精修契约：
+//   - 5 处 A/V 帧级锁死绝对黑屏真空（4×0.28s 章节断音 + 1×0.48s 终幕断音）
+//   - 消除一切 >8s 静态画面，每 3-5 秒必有视觉节拍/构图切换
+//   - 零文字重叠、零线条压字、所有文本坐标均为世界坐标系（可被 Kit.checkOverlaps 精确校验）
+// =============================================================================
+const W = 1920, H = 1080;
+const cv = document.getElementById('out');
+const ctx = cv.getContext('2d', { alpha: false });
+
+const { mulberry, clamp, lerp, invLerp, easeOut, easeInOut, at, span, motionBlur, bakeGrain } = window.Kit;
+const txt = window.Kit.createTxt(ctx);
+
+const TL = window.TIMELINE;
+const LINE_MAP = Object.fromEntries(TL.lines.map((l) => [l.id, l]));
+const ST_MAP = Object.fromEntries(TL.stages.map((s) => [s.stage, s]));
+
+// Palette
+const COL_DARK   = '#090A0D';
+const COL_BLACK  = '#050608';
+const COL_CRIM   = '#DC3B2E';
+const COL_GOLD   = '#F5A642';
+const COL_IVORY  = '#F4F1EA';
+const COL_SILVER = '#9CA3AF';
+const COL_INK    = '#1E1B18';
+const COL_BLUE   = '#93C5FD';
+
+// ── 1. Pre-Baked Physical Patterns (Zero-Overhead Texture Switching) ──
+const PAT_BASALT = (function bakeBasalt() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const r = mulberry(5201);
+  g.fillStyle = '#0D0E12';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 620; i++) {
+    g.fillStyle = r() > 0.5 ? `rgba(255,255,255,${0.012 + r() * 0.025})` : `rgba(0,0,0,${0.18 + r() * 0.25})`;
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 4, 1 + r() * 3);
+  }
+  return ctx.createPattern(c, 'repeat');
+})();
+
+const PAT_PARCHMENT = (function bakeParchment() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const r = mulberry(1840);
+  g.fillStyle = '#EFE6D5';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 360; i++) {
+    g.strokeStyle = r() > 0.45 ? `rgba(138, 114, 84, ${0.03 + r() * 0.06})` : `rgba(255, 252, 244, ${0.08 + r() * 0.14})`;
+    g.lineWidth = 0.8 + r() * 1.4;
+    const x0 = r() * 256, y0 = r() * 256;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.quadraticCurveTo(x0 + (r() - 0.5) * 40, y0 + (r() - 0.5) * 40, x0 + (r() - 0.5) * 70, y0 + (r() - 0.5) * 70);
+    g.stroke();
+  }
+  return ctx.createPattern(c, 'repeat');
+})();
+
+const GRAIN_LAYER = bakeGrain(W, H, 0.022, 5288);
+
+function fillBasaltBackdrop(tint = 'rgba(220,59,46,0.08)') {
+  ctx.fillStyle = PAT_BASALT;
+  ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W * 0.5, H * 0.44, 40, W * 0.5, H * 0.45, 960);
+  g.addColorStop(0, tint);
+  g.addColorStop(1, 'rgba(9, 10, 13, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function fillParchmentBackdrop() {
+  ctx.fillStyle = PAT_PARCHMENT;
+  ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(W * 0.5, H * 0.48, H * 0.25, W * 0.5, H * 0.5, W * 0.72);
+  vg.addColorStop(0, 'rgba(255, 250, 240, 0.12)');
+  vg.addColorStop(1, 'rgba(62, 46, 28, 0.34)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawVignette(strength = 0.55) {
+  const vg = ctx.createRadialGradient(W * 0.5, H * 0.48, H * 0.28, W * 0.5, H * 0.5, W * 0.74);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, `rgba(4, 5, 8, ${strength})`);
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawCutFlash(age, dur = 0.06, strength = 0.16, col = '255,250,244') {
+  if (age >= 0 && age < dur) {
+    ctx.fillStyle = `rgba(${col}, ${(1 - age / dur) * strength})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// Crisp A/V-locked chapter slam: pure blackout [silence_start, slam_at), then sharp slam [slam_at, first_line_start - 0.04)
+function drawChapterCard(t, stNum, numChar, titleStr, subStr) {
+  const st = ST_MAP[stNum];
+  const silStart = st.silence_start;
+  const slamAt = st.slam_at;
+  const endSlam = st.first_line_start - 0.04;
+
+  if (t < silStart || t >= endSlam) return false;
+
+  // 0.28s pure obsidian silence vacuum — locked frame-for-frame to -inf dB audio!
+  if (t < slamAt) {
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillRect(0, 0, W, H);
+    return true;
+  }
+
+  const age = t - slamAt;
+  const p = clamp(age / 0.18, 0, 1);
+  const out = t > endSlam - 0.10 ? 1 - invLerp(endSlam - 0.10, endSlam, t) : 1.0;
+  const sc = lerp(1.22, 1.0, easeOut(p));
+  const shakeX = age < 0.14 ? Math.sin(age * 95) * (1 - age / 0.14) * 7 : 0;
+
+  ctx.save();
+  fillBasaltBackdrop('rgba(220, 59, 46, 0.16)');
+  ctx.globalAlpha *= out;
+
+  // Horizontal crimson laser sweep on impact
+  const sweepW = lerp(0, 1280, easeOut(clamp(age / 0.22, 0, 1)));
+  ctx.fillStyle = 'rgba(220, 59, 46, 0.18)';
+  ctx.fillRect(W * 0.5 - sweepW * 0.5, 405, sweepW, 2);
+
+  // Draw crisp impact geometry scaled
+  ctx.save();
+  ctx.translate(W * 0.5 + shakeX, H * 0.44);
+  ctx.scale(sc, sc);
+  ctx.translate(-W * 0.5, -H * 0.44);
+  ctx.fillStyle = COL_CRIM;
+  ctx.fillRect(W * 0.5 - 390, 290, 9, 230);
+  ctx.restore();
+
+  // World-space text (with gentle impact scale via size for clean overlap tracking)
+  const fScale = lerp(1.12, 1.0, easeOut(p));
+  txt(numChar, W * 0.5 - 320 + shakeX, 345, Math.round(92 * fScale), COL_GOLD, { w: 700, align: 'left' });
+  txt(titleStr, W * 0.5 - 320 + shakeX, 444, Math.round(52 * fScale), COL_IVORY, { w: 700, align: 'left', ls: '4px' });
+  txt(subStr, W * 0.5 - 320 + shakeX, 504, 21, COL_SILVER, { mono: true, align: 'left', ls: '4px' });
+
+  drawCutFlash(age, 0.055, 0.22, '220,59,46');
+  ctx.drawImage(GRAIN_LAYER, 0, 0);
+  drawVignette(0.58);
+  ctx.restore();
+  return true;
+}
+
+// =============================================================================
+// STAGE 0: 冷启动暴击 —— 0.04s 刀锋撕裂 + 4连拍 + 精准朱红「作废」+ S02 焦虑击碎 + S03 高能动性
+// =============================================================================
+const ANXIETY_TAGS = [
+  { text: 'AI 替代潮', x: 260, y: 245 },
+  { text: '35 岁危机', x: 1650, y: 260 },
+  { text: '技能贬值 90%', x: 290, y: 445 },
+  { text: '算法裁员', x: 1620, y: 455 },
+  { text: '内卷失效', x: 255, y: 650 },
+  { text: '红利消失', x: 1645, y: 645 },
+];
+
+function drawStage0(t) {
+  const s01 = LINE_MAP.S01, s02 = LINE_MAP.S02, s03 = LINE_MAP.S03;
+
+  ctx.save();
+  fillBasaltBackdrop('rgba(220, 59, 46, 0.12)');
+
+  // ── Phase A (S01): 0.04s Blade Rip + 4x SLR Shutter Cards + Opaque Aligned Crimson "作 废" Stamp ──
+  if (t < s02.start) {
+    const slashP = easeOut(invLerp(0.02, 0.34, t));
+    const stampP = easeOut(span(LINE_MAP, 'S01', 0.72, 0.94, t));
+    const stampAge = t - at(LINE_MAP, 'S01', 0.74);
+    const shakeX = (stampAge >= 0 && stampAge < 0.16) ? Math.sin(stampAge * 110) * (1 - stampAge / 0.16) * 8 : 0;
+    const shakeY = (stampAge >= 0 && stampAge < 0.16) ? Math.cos(stampAge * 95) * (1 - stampAge / 0.16) * 5 : 0;
+
+    // Crimson diagonal blade rip
+    ctx.strokeStyle = COL_CRIM;
+    ctx.lineWidth = lerp(8, 2, slashP);
+    ctx.beginPath();
+    ctx.moveTo(lerp(W, 0, slashP), lerp(0, H * 0.85, slashP));
+    ctx.lineTo(W, 0);
+    ctx.stroke();
+
+    // 4x 0.70s SLR Shutter Film Cards (dim cleanly to 0.24 when stamp slams so ZERO bleed-through!)
+    const cardDim = lerp(1.0, 0.24, stampP);
+    const cards = [
+      { label: '名校学位', en: 'PRESTIGE DEGREE', cx: 430, cy: 365 },
+      { label: '高薪铁饭碗', en: 'SAFE CORPORATE JOB', cx: 785, cy: 405 },
+      { label: '十年老手艺', en: 'SINGLE CRAFT', cx: 1135, cy: 365 },
+      { label: '行业光环', en: 'STATUS HALO', cx: 1490, cy: 405 },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const fireAt = 0.35 + i * 0.70;
+      if (t < fireAt) continue;
+      const age = t - fireAt;
+      const c = cards[i];
+
+      ctx.save();
+      ctx.globalAlpha *= cardDim;
+      motionBlur(ctx, age, 0.015, age < 0.18 ? 6 : 1, (ag) => {
+        const sp = easeOut(clamp(ag / 0.16, 0, 1));
+        const sc = lerp(1.48, 1.0, sp);
+        ctx.save();
+        ctx.translate(c.cx + shakeX, c.cy + shakeY);
+        ctx.scale(sc, sc);
+        ctx.fillStyle = '#12141A';
+        ctx.strokeStyle = 'rgba(244, 241, 234, 0.42)';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(-142, -165, 284, 330);
+        ctx.strokeRect(-142, -165, 284, 330);
+        ctx.fillStyle = 'rgba(156, 163, 175, 0.24)';
+        for (let k = -2; k <= 2; k++) {
+          ctx.fillRect(k * 48 - 10, -152, 20, 10);
+          ctx.fillRect(k * 48 - 10, 142, 20, 10);
+        }
+        ctx.restore();
+        if (sp > 0.92 && stampP < 0.5) {
+          txt(`0${i + 1}`, c.cx + shakeX, c.cy - 90 + shakeY, 20, COL_GOLD, { mono: true, ls: '4px' });
+          txt(c.label, c.cx + shakeX, c.cy - 5 + shakeY, 36, COL_IVORY, { w: 700, ls: '3px' });
+          txt(c.en, c.cx + shakeX, c.cy + 52 + shakeY, 14, COL_SILVER, { mono: true, ls: '2px' });
+        }
+      });
+      ctx.restore();
+      drawCutFlash(age, 0.045, 0.20);
+    }
+
+    // Giant 100% Opaque Horizontal Double-Framed Crimson Seal — perfectly aligned with its text!
+    if (stampP > 0.01) {
+      const sc = lerp(2.15, 1.0, stampP);
+      const bx = W * 0.5 + shakeX, by = 415 + shakeY;
+      const bw = 540 * sc, bh = 216 * sc;
+
+      // Full-width subtle crimson lockdown band behind stamp
+      ctx.fillStyle = `rgba(10, 5, 6, ${0.72 * stampP})`;
+      ctx.fillRect(0, by - 125, W, 250);
+
+      // Solid opaque seal body + crisp double border
+      ctx.save();
+      ctx.globalAlpha *= stampP;
+      ctx.fillStyle = '#110608';
+      ctx.fillRect(bx - bw * 0.5, by - bh * 0.5, bw, bh);
+      ctx.strokeStyle = COL_CRIM;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(bx - bw * 0.5, by - bh * 0.5, bw, bh);
+      ctx.strokeStyle = 'rgba(220, 59, 46, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx - bw * 0.5 + 12, by - bh * 0.5 + 12, bw - 24, bh - 24);
+      ctx.restore();
+
+      if (stampP > 0.65) {
+        txt('作  废', bx, by - 18, 96, COL_CRIM, { w: 700, ls: '18px', glow: 'rgba(220,59,46,0.52)', glowBlur: 32, alpha: stampP });
+        txt('90% SKILLS OBSOLETE · 技能大洗牌', bx, by + 62, 18, '#FCA5A5', { mono: true, ls: '4px', alpha: stampP });
+      }
+      drawCutFlash(stampAge, 0.06, 0.24, '220,59,46');
+    }
+  }
+  // ── Phase B (S02): NEW Sub-Cut! Crimson Anxiety Noise Shattered by Calm Golden Shield ──
+  else if (t < s03.start) {
+    const p = easeOut(invLerp(s02.start, s02.start + 0.5, t));
+    const shieldP = easeInOut(span(LINE_MAP, 'S02', 0.32, 0.88, t));
+    const age = t - s02.start;
+
+    // Surging crimson anxiety waveforms on left & right (pushed outward by the golden shield!)
+    for (let w = 0; w < 5; w++) {
+      ctx.strokeStyle = `rgba(220, 59, 46, ${(0.35 - w * 0.05) * lerp(1.0, 0.45, shieldP)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 80; x <= W - 80; x += 18) {
+        const distC = Math.abs(x - W * 0.5);
+        const damp = clamp((distC - lerp(40, 340, shieldP)) / 240, 0, 1);
+        const y = 435 + (w - 2) * 76 + Math.sin(x * 0.028 + t * 9 + w * 1.4) * 44 * damp;
+        if (x === 80) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // Floating red anxiety chips pushed back as shield expands
+    for (let i = 0; i < ANXIETY_TAGS.length; i++) {
+      const tg = ANXIETY_TAGS[i];
+      const side = tg.x < W * 0.5 ? -1 : 1;
+      const tx = tg.x + side * shieldP * 60;
+      const ta = p * lerp(0.88, 0.30, shieldP);
+      ctx.save();
+      ctx.globalAlpha *= ta;
+      ctx.fillStyle = 'rgba(220, 59, 46, 0.10)';
+      ctx.strokeStyle = 'rgba(220, 59, 46, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(tx - 115, tg.y - 24, 230, 48);
+      ctx.strokeRect(tx - 115, tg.y - 24, 230, 48);
+      ctx.restore();
+      txt(tg.text, tx, tg.y, 20, '#FCA5A5', { sans: true, w: 600, alpha: ta });
+    }
+
+    // Central impenetrable Golden Shield Ring
+    const rad = lerp(70, 245, shieldP);
+    const halo = ctx.createRadialGradient(W * 0.5, 435, 20, W * 0.5, 435, rad * 1.35);
+    halo.addColorStop(0, `rgba(245, 166, 66, ${0.22 * shieldP})`);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = COL_GOLD;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(W * 0.5, 435, rad, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(245, 166, 66, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(W * 0.5, 435, rad + 26, -t * 0.8, -t * 0.8 + Math.PI * 1.35); ctx.stroke();
+
+    txt('AI 焦虑风暴之外', W * 0.5, 155, 32, COL_SILVER, { sans: true, w: 600, ls: '6px', alpha: p });
+    txt('毫 发 无 伤', W * 0.5, 422, 66, COL_IVORY, { w: 700, ls: '12px', glow: 'rgba(245,166,66,0.34)', glowBlur: 28, alpha: shieldP });
+    txt('IMMUNE TO THE WAVE', W * 0.5, 492, 16, COL_GOLD, { mono: true, ls: '5px', alpha: shieldP });
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase C (S03): High Agency Hero Manifesto Reveal ──
+  else {
+    const age = t - s03.start;
+    const revealP = easeOut(invLerp(s03.start, s03.start + 0.45, t));
+    const coreP = easeOut(span(LINE_MAP, 'S03', 0.35, 0.82, t));
+    const readsP = easeOut(span(LINE_MAP, 'S03', 0.06, 0.42, t));
+
+    ctx.save();
+    ctx.globalAlpha *= revealP;
+    // Dynamic perspective grid lines
+    const drift = (t - s03.start) * 14;
+    ctx.strokeStyle = 'rgba(245, 166, 66, 0.14)';
+    ctx.lineWidth = 1;
+    for (let i = -9; i <= 9; i++) {
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 + i * 28, 120);
+      ctx.lineTo(W * 0.5 + i * 124, 830);
+      ctx.stroke();
+    }
+    for (let j = 0; j < 6; j++) {
+      const yy = 160 + ((j * 115 + drift) % 660);
+      ctx.strokeStyle = 'rgba(245, 166, 66, 0.07)';
+      ctx.beginPath(); ctx.moveTo(180, yy); ctx.lineTo(W - 180, yy); ctx.stroke();
+    }
+
+    // Top Dan Koe editorial citation badge
+    const readsNum = Math.round(lerp(1200000, 6500000, readsP)).toLocaleString('en-US');
+    txt(`DAN KOE  ·  ${readsNum}+ READS`, W * 0.5, 178, 20, COL_GOLD, { mono: true, ls: '5px', alpha: 0.92 });
+
+    txt('HIGH AGENCY', W * 0.5, 295, 52, COL_GOLD, { mono: true, w: 700, ls: '14px' });
+    txt('高 能 动 性', W * 0.5, 438, 142, COL_IVORY, { w: 700, ls: '18px', glow: 'rgba(245,166,66,0.30)', glowBlur: 38 });
+
+    // Golden horizontal rule
+    const barW = lerp(0, 560, coreP);
+    ctx.fillStyle = COL_GOLD;
+    ctx.fillRect(W * 0.5 - barW * 0.5, 535, barW, 2);
+
+    txt('未来 10 年唯一值得死磕的底层能力', W * 0.5, 602, 34, COL_IVORY, { sans: true, w: 600, ls: '6px', alpha: coreP });
+    ctx.restore();
+    drawCutFlash(age, 0.05, 0.16, '245,166,66');
+  }
+
+  ctx.drawImage(GRAIN_LAYER, 0, 0);
+  drawVignette(0.56);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 1: 壹 · 50% 的人死于机械顺从 (社会脐带 -> 普鲁士暖纸 -> 塞利格曼电击笼 -> 3档机械爪 -> 首席科学家)
+// =============================================================================
+function drawStage1(t) {
+  const s04 = LINE_MAP.S04, s05 = LINE_MAP.S05, s06 = LINE_MAP.S06, s07 = LINE_MAP.S07, s08 = LINE_MAP.S08;
+  ctx.save();
+
+  if (drawChapterCard(t, 1, '壹', '50% 的人，死于机械顺从', 'THE CONFORMIST TRAP · SPIRAL DYNAMICS')) {
+    ctx.restore();
+    return;
+  }
+
+  // ── Phase A (S04): Social Umbilical Cords + Pulsing Control Signals + Live 50% Gauge ──
+  if (t < s05.start) {
+    fillBasaltBackdrop('rgba(220, 59, 46, 0.10)');
+    const p = easeOut(invLerp(s04.start, s04.start + 0.9, t));
+    const cutP = easeInOut(span(LINE_MAP, 'S04', 0.32, 0.84, t));
+
+    // Rotating Mother Matrix Gear Ring
+    ctx.strokeStyle = 'rgba(220, 59, 46, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(540, 165, 90, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([8, 8]);
+    ctx.strokeStyle = 'rgba(156, 163, 175, 0.35)';
+    ctx.beginPath(); ctx.arc(540, 165, 108, t * 0.4, t * 0.4 + Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    txt('社会母体', 540, 165, 24, COL_IVORY, { sans: true, w: 700 });
+
+    const nodes = [[260, 425], [400, 485], [540, 445], [680, 485], [820, 425], [335, 635], [540, 655], [745, 635]];
+    for (let i = 0; i < nodes.length; i++) {
+      const [nx, ny] = nodes[i];
+      ctx.strokeStyle = 'rgba(156, 163, 175, 0.36)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(540, 255);
+      ctx.bezierCurveTo(540, 330, nx, ny - 95, nx, ny - 22);
+      ctx.stroke();
+
+      // Animated crimson pulse traveling DOWN umbilical cord from Mother Matrix to mind!
+      const u = ((t * 0.55 + i * 0.17) % 1.0);
+      const mt = 1 - u;
+      const px = mt*mt*mt*540 + 3*mt*mt*u*540 + 3*mt*u*u*nx + u*u*u*nx;
+      const py = mt*mt*mt*255 + 3*mt*mt*u*330 + 3*mt*u*u*(ny - 95) + u*u*u*(ny - 22);
+      ctx.fillStyle = COL_CRIM;
+      ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#181B22';
+      ctx.strokeStyle = '#9CA3AF';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(nx, ny, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    txt('大脑拖着一根未剪断的社会脐带', 540, 745, 22, COL_SILVER, { sans: true, alpha: p });
+
+    // Right: Spiral Dynamics 50% Red Bar Gauge with live count-up
+    ctx.strokeStyle = 'rgba(244, 241, 234, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(1130, 195, 470, 520);
+    ctx.fillStyle = 'rgba(220, 59, 46, 0.20)';
+    ctx.fillRect(1130, 455, 470, 260 * cutP);
+
+    ctx.strokeStyle = COL_CRIM;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(1085, 455); ctx.lineTo(1645, 455); ctx.stroke();
+
+    const pct = Math.round(lerp(0, 50, cutP));
+    txt(`${pct}%`, 1365, 588, 122, COL_CRIM, { w: 700, ls: '4px', glow: 'rgba(220,59,46,0.30)', glowBlur: 24, alpha: Math.max(0.25, cutP) });
+    txt('卡死在「顺从者」阶段', 1365, 305, 34, COL_IVORY, { w: 700, ls: '3px', alpha: p });
+    txt('SPIRAL DYNAMICS · STAGE CONFORMIST', 1365, 362, 16, COL_SILVER, { mono: true, ls: '2px', alpha: p });
+  }
+  // ── Phase B (S05): MUSEUM PARCHMENT PAPER — 19th Century Prussian Conformity Factory (FIXED spacing!) ──
+  else if (t < s06.start) {
+    fillParchmentBackdrop();
+    const age = t - s05.start;
+    const p = easeOut(invLerp(s05.start, s05.start + 0.55, t));
+
+    txt('19th CENTURY PRUSSIAN SYSTEM · 顺从制造机', W * 0.5, 130, 36, COL_INK, { w: 700, ls: '4px', alpha: p });
+    ctx.strokeStyle = 'rgba(30, 27, 24, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(220, 185); ctx.lineTo(1700, 185); ctx.stroke();
+
+    // Boxed vintage crimson archive stamp top-right
+    ctx.save();
+    ctx.globalAlpha *= p;
+    ctx.strokeStyle = '#B91C1C';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1320, 212, 300, 44);
+    ctx.restore();
+    txt('OBSOLETE OBEDIENCE', 1470, 234, 18, '#B91C1C', { mono: true, w: 700, ls: '3px', alpha: p });
+
+    // Three precision conveyor belts — exact period 6 * 180 = 1080 (zero clumping!)
+    const belts = [
+      { y: 335, title: '强制出勤', sub: 'ATTENDANCE', speed: 92 },
+      { y: 505, title: '标准考试', sub: 'STANDARD EXAMS', speed: 108 },
+      { y: 675, title: '按龄分班', sub: 'AGE COHORTS', speed: 84 },
+    ];
+    for (let b = 0; b < belts.length; b++) {
+      const bl = belts[b];
+      ctx.strokeStyle = 'rgba(30, 27, 24, 0.48)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(490, bl.y + 34); ctx.lineTo(1630, bl.y + 34); ctx.stroke();
+      // Roller wheel ticks under belt
+      for (let rx = 520; rx <= 1600; rx += 120) {
+        ctx.strokeStyle = 'rgba(30, 27, 24, 0.30)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(rx, bl.y + 46, 8, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      txt(bl.title, 330, bl.y + 4, 32, COL_INK, { w: 700 });
+      txt(bl.sub, 330, bl.y + 42, 14, '#78350F', { mono: true, ls: '2.5px' });
+
+      // Clip conveyor window so identical stamped blocks enter/exit cleanly!
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(500, bl.y - 40, 1120, 74);
+      ctx.clip();
+      for (let k = 0; k < 6; k++) {
+        const cx = 530 + ((k * 180 + age * bl.speed) % 1080);
+        ctx.fillStyle = '#3B3630';
+        ctx.fillRect(cx - 24, bl.y - 22, 48, 48);
+        ctx.strokeStyle = '#991B1B';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(cx - 24, bl.y - 22, 48, 48);
+        // Little inner bolt mark
+        ctx.fillStyle = '#D6C7AE';
+        ctx.fillRect(cx - 5, bl.y - 3, 10, 10);
+      }
+      ctx.restore();
+    }
+    txt('流水线量产：听话、可预测的螺丝钉', W * 0.5, 785, 24, '#574C41', { sans: true, w: 600, ls: '4px', alpha: p });
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase C (S06): SELIGMAN SHOCK CAGE EXPERIMENT — Crisp Jagged Arcs + Clear Label Clearance ──
+  else if (t < s07.start) {
+    fillBasaltBackdrop('rgba(220, 59, 46, 0.11)');
+    const age = t - s06.start;
+    const p = easeOut(invLerp(s06.start, s06.start + 0.65, t));
+    const newCageP = easeInOut(span(LINE_MAP, 'S06', 0.36, 0.85, t));
+
+    txt('塞利格曼电击实验 · LEARNED HELPLESSNESS', W * 0.5, 136, 40, COL_IVORY, { w: 700, ls: '5px', alpha: p });
+
+    // Left Cage: Unavoidable shocks
+    ctx.strokeStyle = '#6B7280';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(220, 245, 570, 425);
+    txt('SHOCK FLOOR · ACTIVE', 505, 282, 15, COL_CRIM, { mono: true, ls: '3px', alpha: p });
+
+    // Jagged electric floor arcs
+    const arcPulse = Math.sin(t * 32) > -0.2 ? 0.95 : 0.35;
+    ctx.strokeStyle = `rgba(239, 68, 68, ${arcPulse})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let x = 238; x <= 772; x += 22) {
+      const jag = ((Math.floor(x + t * 140) % 3) - 1) * 11;
+      ctx.lineTo(x, 646 + jag);
+    }
+    ctx.stroke();
+
+    // Cowering trapped dot
+    ctx.fillStyle = '#9CA3AF';
+    ctx.beginPath(); ctx.arc(505, 610, 17, 0, Math.PI * 2); ctx.fill();
+    txt('旧笼子 · 无法逃脱的绝望电击', 505, 725, 24, COL_SILVER, { sans: true });
+
+    // Right Cage: New Cage with TINY low barrier — raised clear label ABOVE arc!
+    ctx.save();
+    ctx.globalAlpha *= (0.20 + newCageP * 0.80);
+    ctx.strokeStyle = '#E5E7EB';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(960, 670); ctx.lineTo(1700, 670);
+    ctx.moveTo(960, 245); ctx.lineTo(960, 670);
+    ctx.stroke();
+    txt('ESCAPE ROUTE · WIDE OPEN', 1330, 282, 15, COL_GOLD, { mono: true, ls: '3px' });
+
+    // Low golden wall
+    ctx.strokeStyle = COL_GOLD;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(1330, 670); ctx.lineTo(1330, 555); ctx.stroke();
+
+    // Dashed jump trajectory arc (radius 170, top at y = 470) -> label safely at y = 425!
+    ctx.setLineDash([8, 7]);
+    ctx.strokeStyle = 'rgba(245, 166, 66, 0.65)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(1330, 640, 170, Math.PI, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    txt('只需跳过一道矮墙即可逃生', 1330, 425, 22, COL_GOLD, { sans: true, w: 600 });
+
+    // Frozen red dot refusing to try
+    ctx.fillStyle = COL_CRIM;
+    ctx.beginPath(); ctx.arc(1160, 640, 17, 0, Math.PI * 2); ctx.fill();
+    txt('新笼子 · 连试都不敢试，趴在原地硬扛', 1330, 725, 24, COL_IVORY, { sans: true, w: 600 });
+    ctx.restore();
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase D (S07): NEW Dedicated Sub-Cut! 3-Tier Target Gauge + Crimson Mechanical Claw! ──
+  else if (t < s08.start) {
+    fillBasaltBackdrop('rgba(220, 59, 46, 0.11)');
+    const age = t - s07.start;
+    const p = easeOut(invLerp(s07.start, s07.start + 0.45, t));
+    const dragP = easeInOut(span(LINE_MAP, 'S07', 0.20, 0.62, t));
+    const trapP = easeOut(span(LINE_MAP, 'S07', 0.56, 0.92, t));
+
+    txt('低能动性的致命错觉 · 困难目标 ≠ 绝对不可能', W * 0.5, 145, 38, COL_IVORY, { w: 700, ls: '4px', alpha: p });
+
+    // 3-Tier Spectrum Track
+    const zones = [
+      { x: 430, title: '简单目标', en: 'EASY', col: '#6B7280' },
+      { x: 960, title: '困难目标', en: 'DIFFICULT (SOLVABLE)', col: COL_GOLD },
+      { x: 1490, title: '绝对不可能', en: 'IMPOSSIBLE', col: COL_CRIM },
+    ];
+    for (const z of zones) {
+      ctx.fillStyle = 'rgba(255,255,255,0.025)';
+      ctx.strokeStyle = z.col;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(z.x - 210, 235, 420, 235);
+      ctx.strokeRect(z.x - 210, 235, 420, 235);
+      txt(z.title, z.x, 286, 28, z.col, { w: 700 });
+      txt(z.en, z.x, 326, 13, COL_SILVER, { mono: true, ls: '2px' });
+    }
+
+    // Crimson mechanical claw physically dragging "暂时搞不定的目标" from DIFFICULT -> IMPOSSIBLE!
+    // Rail runs cleanly at y=354 (BELOW "IMPOSSIBLE" @ y=326, ABOVE dragged block @ y=416) -> ZERO line-over-text!
+    const bx = lerp(960, 1490, dragP);
+    const by = 418;
+    ctx.strokeStyle = COL_CRIM;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(960, 354); ctx.lineTo(1490, 354);
+    ctx.moveTo(bx, 354); ctx.lineTo(bx, by - 30);
+    ctx.stroke();
+    // Pincer jaws gripping block top edge
+    ctx.beginPath();
+    ctx.moveTo(bx - 18, by - 36); ctx.lineTo(bx - 12, by - 26);
+    ctx.moveTo(bx + 18, by - 36); ctx.lineTo(bx + 12, by - 26);
+    ctx.stroke();
+
+    // Dragged target block
+    ctx.fillStyle = dragP > 0.6 ? 'rgba(220, 59, 46, 0.25)' : 'rgba(245, 166, 66, 0.18)';
+    ctx.strokeStyle = dragP > 0.6 ? COL_CRIM : COL_GOLD;
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(bx - 145, by - 26, 290, 52);
+    ctx.strokeRect(bx - 145, by - 26, 290, 52);
+    txt('暂时搞不定的目标', bx, by, 22, COL_IVORY, { sans: true, w: 700 });
+
+    // Bottom 3 Employee Mindset Traps slamming in during second half of S07
+    const traps = [
+      { cx: 430, t: '01 · 等别人派活' },
+      { cx: 960, t: '02 · 等别人批准' },
+      { cx: 1490, t: '03 · 摔一跤就宣判死刑' },
+    ];
+    for (let i = 0; i < 3; i++) {
+      const tp = easeOut(clamp((trapP - i * 0.18) / 0.45, 0, 1));
+      ctx.save();
+      ctx.globalAlpha *= tp;
+      ctx.fillStyle = '#12141A';
+      ctx.strokeStyle = 'rgba(220, 59, 46, 0.52)';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(traps[i].cx - 190, 565, 380, 74);
+      ctx.strokeRect(traps[i].cx - 190, 565, 380, 74);
+      ctx.restore();
+      txt(traps[i].t, traps[i].cx, 602, 24, '#FCA5A5', { sans: true, w: 600, alpha: tp });
+    }
+    txt('打工人思维 · PASSIVE EMPLOYEE MINDSET', W * 0.5, 710, 18, COL_SILVER, { mono: true, ls: '4px', alpha: trapP });
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase E (S08): High-Contrast Showdown — Chief Scientist of Own Life! ──
+  else {
+    fillBasaltBackdrop('rgba(245, 166, 66, 0.10)');
+    const age = t - s08.start;
+    const sciP = easeInOut(span(LINE_MAP, 'S08', 0.06, 0.88, t));
+
+    // Left: Dimmed Employee Mindset
+    ctx.save();
+    ctx.globalAlpha *= 0.30;
+    txt('打工人思维', 475, 195, 40, COL_SILVER, { w: 700, ls: '4px' });
+    txt('等待批准 · 一次失败即出局', 475, 255, 20, COL_CRIM, { sans: true });
+    for (const [i, step] of [[0, '等别人派活'], [1, '等别人批准'], [2, '摔一跤即放弃']]) {
+      const yy = 375 + i * 114;
+      ctx.strokeStyle = 'rgba(156, 163, 175, 0.40)';
+      ctx.strokeRect(275, yy - 34, 400, 68);
+      txt(step, 475, yy, 24, COL_SILVER, { sans: true });
+    }
+    ctx.restore();
+
+    // Center Golden Divider
+    ctx.strokeStyle = 'rgba(245, 166, 66, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(930, 135); ctx.lineTo(930, 795); ctx.stroke();
+
+    // Right: Blazing Chief Scientist Scientific Method Loop
+    txt('人生的首席科学家', 1430, 192, 46, COL_GOLD, { w: 700, ls: '5px', glow: 'rgba(245,166,66,0.28)', glowBlur: 24 });
+    txt('CHIEF SCIENTIST · 不等批准 · 自己死磕到底', 1430, 252, 20, COL_IVORY, { sans: true, ls: '2px' });
+
+    const steps = [
+      ['01', '自己定假设', 'HYPOTHESIS'],
+      ['02', '真刀真枪下场测试', 'EXPERIMENT'],
+      ['03', '疯狂翻车 · 复盘改动作', 'ITERATE'],
+      ['04', '一遍遍死磕，撞开终点线', 'BREAKTHROUGH'],
+    ];
+    // Vertical glowing spine cleanly OUTSIDE left of cards (x=1108) with short connectors!
+    ctx.strokeStyle = 'rgba(245, 166, 66, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(1108, 345); ctx.lineTo(1108, 345 + 3 * 108 * clamp(sciP * 1.15, 0, 1)); ctx.stroke();
+
+    for (let i = 0; i < steps.length; i++) {
+      const yy = 345 + i * 108;
+      const lit = sciP >= i * 0.22;
+      ctx.strokeStyle = lit ? COL_GOLD : '#4B5563';
+      ctx.lineWidth = lit ? 2 : 1.2;
+      ctx.beginPath(); ctx.moveTo(1108, yy); ctx.lineTo(1136, yy); ctx.stroke();
+
+      ctx.fillStyle = lit ? 'rgba(245, 166, 66, 0.16)' : 'rgba(255,255,255,0.02)';
+      ctx.fillRect(1136, yy - 34, 608, 68);
+      ctx.strokeRect(1136, yy - 34, 608, 68);
+
+      txt(steps[i][0], 1178, yy, 20, lit ? COL_GOLD : COL_SILVER, { mono: true, w: 700 });
+      txt(steps[i][1], 1405, yy, 25, lit ? COL_IVORY : COL_SILVER, { sans: true, w: 700 });
+      txt(steps[i][2], 1720, yy, 12, lit ? COL_GOLD : '#6B7280', { mono: true, align: 'right', ls: '1.5px' });
+    }
+    drawCutFlash(age, 0.05, 0.16, '245,166,66');
+  }
+
+  ctx.drawImage(GRAIN_LAYER, 0, 0);
+  if (!(t >= s05.start && t < s06.start)) drawVignette(0.54);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 2: 贰 · 工具会报废，语境永远值钱 (S09-S10 AI平庸坍塌 -> S11 聚光灯语境 -> S12 莎翁暖纸 -> S13 3生态位)
+// =============================================================================
+const SLOP_CARDS = Array.from({ length: 42 }, (_, i) => {
+  const r = mulberry(9250 + i * 29);
+  return {
+    x: 160 + r() * 1600,
+    y: 160 + r() * 590,
+    w: 96 + r() * 88,
+    h: 42 + r() * 26,
+    speed: 35 + r() * 55,
+    phase: r() * Math.PI * 2,
+  };
+});
+
+function drawStage2(t) {
+  const s09 = LINE_MAP.S09, s10 = LINE_MAP.S10, s11 = LINE_MAP.S11, s12 = LINE_MAP.S12, s13 = LINE_MAP.S13;
+  ctx.save();
+
+  if (drawChapterCard(t, 2, '贰', '工具会报废，语境永远值钱', 'CONTEXT & GENERALISTS WIN EVERYTHING')) {
+    ctx.restore();
+    return;
+  }
+
+  // ── Phase A (S09-S10): NEW Dedicated Sub-Cut! AI Content Flood -> Collapse to Mediocre Average Line! ──
+  if (t < s11.start) {
+    fillBasaltBackdrop('rgba(156, 163, 175, 0.09)');
+    const collapseP = t < s10.start ? 0.0 : easeInOut(span(LINE_MAP, 'S10', 0.14, 0.68, t));
+    const xTagsP = t < s10.start ? 0.0 : easeOut(span(LINE_MAP, 'S10', 0.60, 0.94, t));
+    const floodP = easeOut(invLerp(s09.start, s09.start + 1.2, t));
+
+    // 42 Generic AI Slop cards flooding screen, then physically crushing flat onto the mediocre average line y=455!
+    const midY = 455;
+    for (let i = 0; i < SLOP_CARDS.length; i++) {
+      const c = SLOP_CARDS[i];
+      const driftY = c.y + Math.sin(t * 1.8 + c.phase) * 14;
+      const curY = lerp(driftY, midY + (i % 3 - 1) * 14, collapseP);
+      const curH = lerp(c.h, 10, collapseP);
+      ctx.fillStyle = `rgba(156, 163, 175, ${lerp(0.08, 0.12, collapseP) * floodP})`;
+      ctx.strokeStyle = `rgba(156, 163, 175, ${lerp(0.24, 0.14, collapseP) * floodP})`;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(c.x - c.w * 0.5, curY - curH * 0.5, c.w, curH);
+      ctx.strokeRect(c.x - c.w * 0.5, curY - curH * 0.5, c.w, curH);
+    }
+
+    // Flat Mediocre Bell-Curve / Average Line emerging during S10!
+    if (collapseP > 0.02) {
+      ctx.save();
+      ctx.globalAlpha *= collapseP;
+      // Bell curve silhouette centered at midY
+      ctx.strokeStyle = 'rgba(220, 59, 46, 0.65)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let x = 220; x <= 1700; x += 14) {
+        const u = (x - W * 0.5) / 290;
+        const bell = Math.exp(-0.5 * u * u) * 175;
+        const y = midY - bell;
+        if (x === 220) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Flat horizontal mediocre dashed mean line
+      ctx.setLineDash([10, 8]);
+      ctx.strokeStyle = COL_CRIM;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(180, midY); ctx.lineTo(1740, midY); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (t < s10.start) {
+      txt('AI 批量生成海量内容 · 创作者末日？', W * 0.5, 365, 52, COL_IVORY, { w: 700, ls: '6px', alpha: floodP });
+      txt('99% SLOP FLOOD  ·  其实你把一件事想反了', W * 0.5, 448, 24, COL_GOLD, { sans: true, w: 600, ls: '4px', alpha: floodP });
+    } else {
+      txt('99% 烂在泥里的 AI 内容', W * 0.5, 165, 44, COL_IVORY, { w: 700, ls: '5px' });
+      txt('算法用互联网平庸意见的「平均数」去猜什么能火', W * 0.5, 228, 24, COL_SILVER, { sans: true, ls: '3px', alpha: collapseP });
+      txt('AVERAGE OF MEDIOCRITY', W * 0.5, 495, 18, COL_CRIM, { mono: true, w: 700, ls: '6px', alpha: collapseP });
+
+      // 3 Crimson X-verdict pills slamming in below!
+      const pills = [
+        { cx: 520, label: '✕  没有主线' },
+        { cx: 960, label: '✕  没有人格' },
+        { cx: 1400, label: '✕  更没有语境' },
+      ];
+      for (let i = 0; i < 3; i++) {
+        const pp = easeOut(clamp((xTagsP - i * 0.20) / 0.45, 0, 1));
+        ctx.save();
+        ctx.globalAlpha *= pp;
+        ctx.fillStyle = 'rgba(18, 8, 9, 0.90)';
+        ctx.strokeStyle = COL_CRIM;
+        ctx.lineWidth = 2;
+        ctx.fillRect(pills[i].cx - 165, 600, 330, 74);
+        ctx.strokeRect(pills[i].cx - 165, 600, 330, 74);
+        ctx.restore();
+        txt(pills[i].label, pills[i].cx, 637, 26, '#FCA5A5', { sans: true, w: 700, alpha: pp });
+      }
+    }
+  }
+  // ── Phase B (S11): HARD CUT + COLD STAGE SPOTLIGHT — CONTEXT × VISION! ──
+  else if (t < s12.start) {
+    const age = t - s11.start;
+    fillBasaltBackdrop('rgba(245, 166, 66, 0.08)');
+    const p = easeOut(invLerp(s11.start, s11.start + 0.45, t));
+    const vsP = easeOut(span(LINE_MAP, 'S11', 0.42, 0.85, t));
+
+    // Volumetric spotlight cone cutting cleanly from top!
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const cone = ctx.createLinearGradient(W * 0.5, 0, W * 0.5, 760);
+    cone.addColorStop(0, 'rgba(244, 241, 234, 0.24)');
+    cone.addColorStop(0.55, 'rgba(245, 166, 66, 0.11)');
+    cone.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5 - 120, 0);
+    ctx.lineTo(W * 0.5 + 120, 0);
+    ctx.lineTo(W * 0.5 + 540, 780);
+    ctx.lineTo(W * 0.5 - 540, 780);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    txt('真正稀缺的从来不是内容', W * 0.5, 180, 30, COL_SILVER, { sans: true, w: 600, ls: '6px', alpha: p });
+    txt('语 境  ×  愿 景', W * 0.5, 365, 108, COL_IVORY, { w: 700, ls: '16px', glow: 'rgba(245,166,66,0.34)', glowBlur: 38, alpha: p });
+    txt('CONTEXT  &  VISION', W * 0.5, 455, 22, COL_GOLD, { mono: true, w: 700, ls: '8px', alpha: p });
+
+    // Bottom crisp verdict contrast split: Photoshop Operator vs Real Artist
+    if (vsP > 0.02) {
+      ctx.save();
+      ctx.globalAlpha *= vsP;
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.strokeStyle = 'rgba(156, 163, 175, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(360, 575, 490, 105);
+      ctx.strokeRect(360, 575, 490, 105);
+
+      ctx.fillStyle = 'rgba(245, 166, 66, 0.10)';
+      ctx.strokeStyle = COL_GOLD;
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(1070, 575, 490, 105);
+      ctx.strokeRect(1070, 575, 490, 105);
+      ctx.restore();
+
+      txt('Photoshop 操作工', 605, 615, 28, COL_SILVER, { w: 700, alpha: vsP });
+      txt('ONLY MASTERED A TOOL', 605, 654, 14, '#6B7280', { mono: true, ls: '2px', alpha: vsP });
+      txt('≠', W * 0.5, 628, 56, COL_CRIM, { w: 700, alpha: vsP });
+      txt('真正的艺术家', 1315, 615, 28, COL_GOLD, { w: 700, alpha: vsP });
+      txt('CREATES CONTEXT & MEANING', 1315, 654, 14, COL_IVORY, { mono: true, ls: '2px', alpha: vsP });
+    }
+    drawCutFlash(age, 0.055, 0.22);
+  }
+  // ── Phase C (S12): WARM PARCHMENT — Shakespeare's Censored Second Half (EXPANDED CLEAR HALO!) ──
+  else if (t < s13.start) {
+    fillParchmentBackdrop();
+    const age = t - s12.start;
+    const slashP = easeOut(span(LINE_MAP, 'S12', 0.56, 0.88, t));
+    const webP = easeOut(span(LINE_MAP, 'S12', 0.10, 0.65, t));
+
+    // Wide Renaissance polymath halo (rx=640, ry=330) — generous clearance around all quotes!
+    const fields = ['戏剧', '航海', '医学', '军事', '神学', '哲学', '人性', '音乐', '政治', '自然', '建筑', '诗律'];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const x1 = W * 0.5 + Math.cos(a) * 645;
+      const y1 = 445 + Math.sin(a) * 328;
+      ctx.strokeStyle = `rgba(138, 114, 84, ${0.22 * webP})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(W * 0.5 + Math.cos(a) * 460, 445 + Math.sin(a) * 215); ctx.lineTo(x1, y1); ctx.stroke();
+      txt(fields[i], x1, y1, 20, '#78350F', { w: 600, alpha: webP * 0.65 });
+    }
+
+    txt('SHAKESPEARE  ·  THE GENERALIST POLYMATH', W * 0.5, 248, 18, '#78350F', { mono: true, w: 700, ls: '4px' });
+    txt('“样样通，样样松。”', W * 0.5, 365, 76, COL_INK, { w: 700, ls: '8px' });
+
+    if (slashP > 0.02) {
+      txt('“——但往往胜过一门精。”', W * 0.5, 510, 82, '#B91C1C', { w: 700, ls: '8px', alpha: slashP });
+      ctx.strokeStyle = '#B91C1C';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(500, 572);
+      ctx.lineTo(lerp(500, 1420, slashP), 572);
+      ctx.stroke();
+    }
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase D (S13): 3 Ecological Niche Cards Slamming In Sequentially! ──
+  else {
+    fillBasaltBackdrop('rgba(245, 166, 66, 0.09)');
+    const age = t - s13.start;
+    const p1 = easeOut(span(LINE_MAP, 'S13', 0.03, 0.24, t));
+    const p2 = easeOut(span(LINE_MAP, 'S13', 0.42, 0.64, t));
+    const p3 = easeOut(span(LINE_MAP, 'S13', 0.66, 0.90, t));
+
+    txt('专才锁死生态位  ×  通才造工具破局', W * 0.5, 152, 42, COL_IVORY, { w: 700, ls: '5px' });
+
+    const cards = [
+      { cx: 430, p: p1, top: '非洲雄狮 → 阿拉斯加', mid: 'FATAL', col: COL_CRIM, desc: '单一生态位专才：必死无疑', glow: false },
+      { cx: 960, p: p2, top: '工具依赖型专才', mid: 'OBSOLETE', col: COL_CRIM, desc: '工具一换：立刻原地出局', glow: false },
+      { cx: 1490, p: p3, top: '人类高能动性通才', mid: 'SURVIVE', col: COL_GOLD, desc: '造工具 · 现啃现学 · 赢家通吃', glow: true },
+    ];
+    for (const c of cards) {
+      const yOff = lerp(38, 0, c.p);
+      ctx.save();
+      ctx.globalAlpha *= (0.14 + c.p * 0.86);
+      ctx.fillStyle = c.glow && c.p > 0.7 ? 'rgba(245, 166, 66, 0.10)' : '#12141A';
+      ctx.strokeStyle = c.col;
+      ctx.lineWidth = c.glow && c.p > 0.7 ? 3 : 2;
+      ctx.fillRect(c.cx - 215, 255 + yOff, 430, 455);
+      ctx.strokeRect(c.cx - 215, 255 + yOff, 430, 455);
+      ctx.restore();
+
+      const a = 0.18 + c.p * 0.82;
+      txt(c.top, c.cx, 345 + yOff, 24, COL_IVORY, { sans: true, w: 700, alpha: a });
+      txt(c.mid, c.cx, 478 + yOff, 60, c.col, { mono: true, w: 700, ls: '4px', glow: c.glow ? 'rgba(245,166,66,0.34)' : null, glowBlur: 24, alpha: a });
+      txt(c.desc, c.cx, 605 + yOff, 21, c.glow ? COL_IVORY : COL_SILVER, { sans: true, alpha: a });
+    }
+    drawCutFlash(age, 0.05, 0.14);
+  }
+
+  ctx.drawImage(GRAIN_LAYER, 0, 0);
+  if (!(t >= s12.start && t < s13.start)) drawVignette(0.55);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 3: 叁 · AI 夺不走的 5 大底牌 (S14 AGI终极叩问 -> S15 5大引擎 -> S16 火箭蓝图时间压缩 -> S17 暗区探索扫射)
+// =============================================================================
+function drawStarGrid(t, scanP = 0) {
+  const rot = t * 0.14;
+  for (let iz = 0; iz <= 22; iz++) {
+    const v = iz / 22;
+    ctx.beginPath();
+    for (let ix = 0; ix <= 44; ix++) {
+      const u = ix / 44;
+      const h = 0.45 * Math.sin(u * 5.2 + rot) * Math.cos(v * 3.8);
+      const sc = 1080 / (1180 + (v - 0.5) * 900);
+      const px = W * 0.5 + (u - 0.5) * 1760 * sc;
+      const py = 575 + (-h * 110 + 140) * sc * 0.72 - (v - 0.5) * 185;
+      if (ix === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = `rgba(156, 163, 175, ${0.07 + Math.sin(v * Math.PI) * 0.15})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Active golden exploration radar sweep into Dark Zone during S17!
+  if (scanP > 0.01) {
+    const beamX = lerp(380, 1580, scanP);
+    const beam = ctx.createRadialGradient(beamX, 620, 15, beamX, 620, 260);
+    beam.addColorStop(0, 'rgba(245, 166, 66, 0.24)');
+    beam.addColorStop(1, 'rgba(245, 166, 66, 0)');
+    ctx.fillStyle = beam;
+    ctx.fillRect(0, 420, W, 380);
+  }
+}
+
+function drawStage3(t) {
+  const s14 = LINE_MAP.S14, s15 = LINE_MAP.S15, s16 = LINE_MAP.S16, s17 = LINE_MAP.S17;
+  ctx.save();
+
+  if (drawChapterCard(t, 3, '叁', 'AI 夺不走的 5 大底牌', 'DAVID DEUTSCH · CYBERNETICS & TIME')) {
+    ctx.restore();
+    return;
+  }
+
+  // ── Phase A (S14): NEW Dramatic Opening Question inside 3D Concept Universe! ──
+  if (t < s15.start) {
+    fillBasaltBackdrop('rgba(59, 130, 246, 0.10)');
+    drawStarGrid(t, 0);
+    const p = easeOut(invLerp(s14.start, s14.start + 0.55, t));
+
+    // Pulsing cosmic radar rings around question
+    const rPulse = 190 + Math.sin(t * 3.5) * 10;
+    ctx.strokeStyle = 'rgba(220, 59, 46, 0.35)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(W * 0.5, 395, rPulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(147, 197, 253, 0.25)';
+    ctx.beginPath(); ctx.arc(W * 0.5, 395, rPulse + 55, t * 0.4, t * 0.4 + Math.PI * 1.4); ctx.stroke();
+
+    txt('ULTIMATE PANIC · 终极恐慌', W * 0.5, 220, 20, COL_CRIM, { mono: true, w: 700, ls: '6px', alpha: p });
+    txt('如果 AGI 真来了，', W * 0.5, 340, 74, COL_IVORY, { w: 700, ls: '8px', alpha: p });
+    txt('人类智力会彻底沦为废品吗？', W * 0.5, 448, 66, COL_BLUE, { w: 700, ls: '6px', glow: 'rgba(147,197,253,0.32)', glowBlur: 28, alpha: p });
+  }
+  // ── Phase B (S15) & Phase D (S17): David Deutsch's 5 Universal Engines + Dark Zone Sweep ──
+  else if (t < s16.start || t >= s17.start) {
+    fillBasaltBackdrop('rgba(59, 130, 246, 0.09)');
+    const scanP = t >= s17.start ? easeInOut(span(LINE_MAP, 'S17', 0.08, 0.85, t)) : 0;
+    drawStarGrid(t, scanP);
+
+    txt('亮区 · 已知规律', 340, 710, 22, COL_GOLD, { sans: true, w: 600 });
+    txt('暗区 · 未知潜能探索场', 1560, 710, 22, COL_BLUE, { sans: true, w: 600 });
+
+    const engReveal = t >= s17.start ? 1.0 : easeOut(span(LINE_MAP, 'S15', 0.22, 0.92, t));
+    // Active engine index during S15 speech so each spoken engine flares up brightly!
+    let activeEng = -1;
+    if (t < s16.start) {
+      const sp = span(LINE_MAP, 'S15', 0.26, 0.96, t);
+      if (sp > 0) activeEng = Math.min(4, Math.floor(sp * 5));
+    }
+
+    txt('DAVID DEUTSCH · 人类 5 大底层引擎', W * 0.5, 142, 42, COL_IVORY, { w: 700, ls: '5px' });
+
+    const engines = [
+      ['01', '心智计算', 'TURING UNIVERSAL'],
+      ['02', '物理转化', 'ROCKET BUILDER'],
+      ['03', '观念变异', 'NEW IDEAS'],
+      ['04', '反馈选择', 'CYBERNETICS'],
+      ['05', '注意力切换', 'LENS SHIFT'],
+    ];
+    for (let i = 0; i < 5; i++) {
+      const on = engReveal >= i * 0.18;
+      const focus = (i === activeEng);
+      const ex = 260 + i * 350;
+      const ey = 375;
+      const rad = focus ? 124 : 112;
+
+      ctx.save();
+      ctx.globalAlpha *= on ? 1.0 : 0.22;
+      if (focus) {
+        const g = ctx.createRadialGradient(ex, ey, 10, ex, ey, 145);
+        g.addColorStop(0, 'rgba(245, 166, 66, 0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(ex, ey, 145, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = on ? COL_GOLD : '#4B5563';
+      ctx.lineWidth = focus ? 3.2 : (on ? 2.2 : 1.2);
+      ctx.beginPath(); ctx.arc(ex, ey, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex, ey, rad - 18, t * (i % 2 === 0 ? 0.65 : -0.65), t * (i % 2 === 0 ? 0.65 : -0.65) + Math.PI * 1.4); ctx.stroke();
+      ctx.restore();
+
+      const a = on ? 1.0 : 0.25;
+      txt(engines[i][0], ex, ey - 44, 16, COL_GOLD, { mono: true, alpha: a });
+      txt(engines[i][1], ex, ey + 2, focus ? 31 : 28, COL_IVORY, { w: 700, alpha: a });
+      txt(engines[i][2], ex, ey + 44, 12, focus ? COL_GOLD : COL_SILVER, { mono: true, ls: '1.2px', alpha: a });
+    }
+
+    if (t >= s17.start) {
+      const finP = easeOut(span(LINE_MAP, 'S17', 0.42, 0.88, t));
+      // Subtle cybernetic banner pill
+      ctx.save();
+      ctx.globalAlpha *= finP;
+      ctx.fillStyle = 'rgba(13, 14, 18, 0.85)';
+      ctx.strokeStyle = 'rgba(245, 166, 66, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(W * 0.5 - 510, 545, 1020, 68);
+      ctx.strokeRect(W * 0.5 - 510, 545, 1020, 68);
+      ctx.restore();
+      txt('除非 AGI 改写物理定律，否则别想把高能动性人类甩出牌桌', W * 0.5, 579, 28, COL_GOLD, { sans: true, w: 700, ls: '3px', alpha: finP });
+    }
+    drawCutFlash(t - (t >= s17.start ? s17.start : s15.start), 0.05, 0.14);
+  }
+  // ── Phase C (S16): Compute 1,000,000x vs Physical Time Compression + Blueprint Rocket Chain! ──
+  else {
+    fillBasaltBackdrop('rgba(245, 166, 66, 0.10)');
+    const age = t - s16.start;
+    const p = easeInOut(span(LINE_MAP, 'S16', 0.06, 0.88, t));
+
+    txt('时间，是宇宙自带的压缩算法', W * 0.5, 148, 48, COL_IVORY, { w: 700, ls: '6px' });
+
+    // Top row: Chip compute explosion
+    txt('AGI 芯片算力 · 1 秒算出造火箭图纸', 420, 272, 23, COL_BLUE, { sans: true, w: 600, align: 'left' });
+    const speedVal = Math.round(lerp(100, 1000000, easeOut(clamp(p * 1.45, 0, 1)))).toLocaleString('en-US');
+    txt(`${speedVal}×`, 1500, 272, 46, COL_BLUE, { mono: true, w: 700, align: 'right' });
+    ctx.fillStyle = 'rgba(147, 197, 253, 0.15)';
+    ctx.fillRect(420, 308, 1080, 16);
+    ctx.fillStyle = COL_BLUE;
+    ctx.fillRect(420, 308, 1080 * easeOut(clamp(p * 1.8, 0, 1)), 16);
+
+    // Bottom row: Physical World Rocket Construction (restrained slow grind!)
+    txt('物理世界转化 · 无法瞬移的实体供应链', 420, 422, 23, COL_GOLD, { sans: true, w: 600, align: 'left' });
+    txt('BOUND BY TIME', 1500, 422, 22, COL_GOLD, { mono: true, w: 700, align: 'right', ls: '3px' });
+    ctx.fillStyle = 'rgba(245, 166, 66, 0.15)';
+    ctx.fillRect(420, 458, 1080, 16);
+    ctx.fillStyle = COL_GOLD;
+    ctx.fillRect(420, 458, 1080 * lerp(0.08, 0.56, p), 16);
+
+    // 4-Stage Physical Rocket Supply Chain Pipeline
+    const stages = [
+      { cx: 530, code: 'STAGE 01', label: '开采矿石' },
+      { cx: 815, code: 'STAGE 02', label: '冶炼合金' },
+      { cx: 1100, code: 'STAGE 03', label: '调配资源' },
+      { cx: 1385, code: 'STAGE 04', label: '装配发射' },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const lit = p >= i * 0.22;
+      const s = stages[i];
+      ctx.fillStyle = lit ? 'rgba(245, 166, 66, 0.12)' : 'rgba(255,255,255,0.02)';
+      ctx.strokeStyle = lit ? COL_GOLD : '#4B5563';
+      ctx.lineWidth = lit ? 2 : 1.2;
+      ctx.fillRect(s.cx - 108, 535, 216, 98);
+      ctx.strokeRect(s.cx - 108, 535, 216, 98);
+      if (i < 3) {
+        ctx.strokeStyle = lit ? COL_GOLD : '#4B5563';
+        ctx.beginPath(); ctx.moveTo(s.cx + 108, 584); ctx.lineTo(stages[i + 1].cx - 108, 584); ctx.stroke();
+      }
+      txt(s.code, s.cx, 566, 13, lit ? COL_GOLD : COL_SILVER, { mono: true, ls: '2px' });
+      txt(s.label, s.cx, 602, 24, lit ? COL_IVORY : COL_SILVER, { sans: true, w: 700 });
+    }
+
+    txt('专门防止一切在同一秒挤爆发生', W * 0.5, 720, 28, COL_SILVER, { sans: true, w: 600, ls: '4px', alpha: p });
+    drawCutFlash(age, 0.05, 0.14);
+  }
+
+  ctx.drawImage(GRAIN_LAYER, 0, 0);
+  drawVignette(0.54);
+  ctx.restore();
+}
+
+// =============================================================================
+// STAGE 4: 肆 · 杀出 10 级新手村 (S18 阮志游戏哲学 -> S19 LV.10锁与莫比乌斯环 -> S20 5步动态聚光飞轮 -> S22 主语终幕)
+// =============================================================================
+function drawStage4(t) {
+  const s18 = LINE_MAP.S18, s19 = LINE_MAP.S19, s20 = LINE_MAP.S20, s21 = LINE_MAP.S21, s22 = LINE_MAP.S22;
+  const finSil = TL.finale_silence || [s21.end + 0.04, s22.start - 0.02];
+  ctx.save();
+
+  if (drawChapterCard(t, 4, '肆', '杀出你的 10 级新手村', 'AGENCY AS ART · BREAKING THE LV.10 CAP')) {
+    ctx.restore();
+    return;
+  }
+
+  // ── Phase A (S18): NEW Dedicated Sub-Cut! C. Thi Nguyen 4-Medium Pillars -> GAMES = AGENCY! ──
+  if (t < s19.start) {
+    fillBasaltBackdrop('rgba(245, 166, 66, 0.09)');
+    const age = t - s18.start;
+    const revP = easeOut(span(LINE_MAP, 'S18', 0.25, 0.88, t));
+
+    txt('C. THI NGUYEN · 哲学家阮志点破真相', W * 0.5, 148, 22, COL_GOLD, { mono: true, w: 700, ls: '5px' });
+    txt('能动性不是性格，而是一场电子游戏', W * 0.5, 215, 48, COL_IVORY, { w: 700, ls: '5px' });
+
+    const mediums = [
+      { cx: 360, title: '绘 画', en: 'PAINTING', medium: '雕琢「视觉」', hero: false },
+      { cx: 760, title: '音 乐', en: 'MUSIC', medium: '雕琢「声音」', hero: false },
+      { cx: 1160, title: '故 事', en: 'STORIES', medium: '雕琢「叙事」', hero: false },
+      { cx: 1560, title: '电子游戏', en: 'VIDEO GAMES', medium: '雕琢「能动性」', hero: true },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const m = mediums[i];
+      const mp = easeOut(clamp((revP - i * 0.14) / 0.42, 0, 1));
+      const yOff = lerp(35, 0, mp);
+      ctx.save();
+      ctx.globalAlpha *= (m.hero ? (0.15 + mp * 0.85) : (0.15 + mp * 0.62));
+      ctx.fillStyle = m.hero ? 'rgba(245, 166, 66, 0.14)' : '#12141A';
+      ctx.strokeStyle = m.hero ? COL_GOLD : 'rgba(156, 163, 175, 0.35)';
+      ctx.lineWidth = m.hero ? 3 : 1.6;
+      ctx.fillRect(m.cx - 155, 315 + yOff, 310, 385);
+      ctx.strokeRect(m.cx - 155, 315 + yOff, 310, 385);
+      ctx.restore();
+
+      const a = m.hero ? (0.2 + mp * 0.8) : (0.2 + mp * 0.65);
+      txt(m.en, m.cx, 380 + yOff, 14, m.hero ? COL_GOLD : COL_SILVER, { mono: true, ls: '3px', alpha: a });
+      txt(m.title, m.cx, 482 + yOff, 46, m.hero ? COL_IVORY : COL_SILVER, { w: 700, glow: m.hero ? 'rgba(245,166,66,0.34)' : null, glowBlur: 24, alpha: a });
+      txt(m.medium, m.cx, 608 + yOff, 24, m.hero ? COL_GOLD : COL_SILVER, { sans: true, w: 600, alpha: a });
+    }
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase B (S19): Black-Gold RPG LV.10 Red Lock + FIXED Non-Overlapping Mobius Loop! ──
+  else if (t < s20.start) {
+    fillBasaltBackdrop('rgba(220, 59, 46, 0.11)');
+    const age = t - s19.start;
+    const lockP = easeInOut(invLerp(s19.start, s19.start + 1.25, t));
+    const loopP = easeOut(span(LINE_MAP, 'S19', 0.30, 0.85, t));
+
+    txt('卡死在 10 级新手村 · LEVEL CAP LOCKED', W * 0.5, 142, 40, COL_IVORY, { w: 700, ls: '5px' });
+
+    // RPG XP Bar locking hard at LV.10!
+    ctx.strokeStyle = 'rgba(244, 241, 234, 0.38)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(360, 225, 1200, 48);
+    const barEnd = 364 + 1192 * lerp(0.18, 0.52, lockP);
+    ctx.fillStyle = lockP > 0.82 ? COL_CRIM : COL_GOLD;
+    ctx.fillRect(364, 229, barEnd - 364, 40);
+
+    // Vertical crimson LOCK wall right at LV.10
+    if (lockP > 0.78) {
+      ctx.strokeStyle = COL_CRIM;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(barEnd, 206); ctx.lineTo(barEnd, 290); ctx.stroke();
+    }
+
+    txt('LV.1 童年', 435, 312, 19, COL_SILVER, { sans: true });
+    txt('LV.5 念书', 705, 312, 19, COL_SILVER, { sans: true });
+    txt('LV.10 找份工作  [LOCKED]', 1020, 312, 23, COL_CRIM, { sans: true, w: 700 });
+
+    // Suffocating Mobius Loop: centered at x=960, y=545, half-width 285 (spans x=675..1245)
+    // Labels placed cleanly OUTSIDE at x=515 and x=1405 — ZERO stroke crossing text!
+    ctx.save();
+    ctx.globalAlpha *= loopP;
+    ctx.strokeStyle = COL_CRIM;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const a = (i / 120) * Math.PI * 2;
+      const d = 1 + Math.sin(a) * Math.sin(a);
+      const lx = W * 0.5 + (285 * Math.cos(a)) / d;
+      const ly = 545 + (225 * Math.sin(a) * Math.cos(a)) / d;
+      if (i === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+    }
+    ctx.stroke();
+
+    const dotA = t * 2.5;
+    const dd = 1 + Math.sin(dotA) * Math.sin(dotA);
+    ctx.fillStyle = COL_IVORY;
+    ctx.beginPath(); ctx.arc(W * 0.5 + (285 * Math.cos(dotA)) / dd, 545 + (225 * Math.sin(dotA) * Math.cos(dotA)) / dd, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    txt('无 聊', 515, 535, 42, COL_SILVER, { w: 700, alpha: loopP });
+    txt('BOREDOM', 515, 578, 14, '#6B7280', { mono: true, ls: '3px', alpha: loopP });
+    txt('焦 虑', 1405, 535, 42, COL_CRIM, { w: 700, glow: 'rgba(220,59,46,0.35)', glowBlur: 22, alpha: loopP });
+    txt('ANXIETY', 1405, 578, 14, '#FCA5A5', { mono: true, ls: '3px', alpha: loopP });
+    txt('庄家不想让你继续升级的死循环', W * 0.5, 735, 25, COL_IVORY, { sans: true, w: 600, ls: '4px', alpha: loopP });
+    drawCutFlash(age, 0.05, 0.14);
+  }
+  // ── Phase C (S20-S21): Severing LV.10 Lock -> Dynamic 5-Step Spotlight Flywheel! ──
+  else if (t < finSil[0]) {
+    fillBasaltBackdrop('rgba(245, 166, 66, 0.11)');
+    const age = t - s20.start;
+    const snapP = easeOut(invLerp(s20.start, s20.start + 0.60, t));
+    const s20Frac = clamp((t - s20.start) / s20.duration, 0, 1);
+    const inS21 = t >= s21.start;
+
+    // Determine exact currently spoken step (0..4) synced to S20 narration!
+    // S20 text: [0.00..0.22] intro -> [0.22..0.38] Step1 -> [0.38..0.54] Step2 -> [0.54..0.68] Step3 -> [0.68..0.82] Step4 -> [0.82..1.00] Step5
+    const stepBounds = [0.22, 0.38, 0.54, 0.68, 0.82];
+    let activeIdx = -1;
+    if (!inS21) {
+      for (let i = 0; i < 5; i++) {
+        if (s20Frac >= stepBounds[i]) activeIdx = i;
+      }
+    }
+
+    txt('杀出新手村 · 五步高能动性飞轮', W * 0.5, 125, 42, COL_IVORY, { w: 700, ls: '5px' });
+
+    // Central Mechanical Gold Flywheel Rings (accelerating on S21!)
+    const cx = W * 0.5, cy = 485, R = 212;
+    const spinSpeed = inS21 ? 1.85 : (0.35 + Math.max(0, activeIdx + 1) * 0.16);
+    const rot = (t - s20.start) * spinSpeed;
+
+    ctx.strokeStyle = inS21 ? COL_GOLD : 'rgba(245, 166, 66, 0.48)';
+    ctx.lineWidth = inS21 ? 3.5 : 2.6;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.setLineDash([12, 10]);
+    ctx.strokeStyle = 'rgba(245, 166, 66, 0.32)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 28, rot, rot + Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Orbiting golden spark around the flywheel rim!
+    const sparkA = -Math.PI * 0.5 + rot * 1.4;
+    const sx = cx + Math.cos(sparkA) * R;
+    const sy = cy + Math.sin(sparkA) * R;
+    ctx.fillStyle = COL_IVORY;
+    ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
+
+    // Severed crimson blade flash right at S20 opening!
+    if (snapP < 1.0) {
+      ctx.strokeStyle = `rgba(220, 59, 46, ${1 - snapP})`;
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(cx - 210, cy + 190); ctx.lineTo(cx + 210, cy - 190); ctx.stroke();
+    }
+
+    // Crisp symmetric pentagonal anchor slots (always readable, zero upside-down drift!)
+    const slots = [
+      { x: cx,       y: 265, num: '01', name: '扒流程', desc: '拆解高手验证路径', hud: 'STEP 01 · REVERSE ENGINEER' },
+      { x: cx + 435, y: 415, num: '02', name: '做实验', desc: '允许招数水土不服', hud: 'STEP 02 · RAPID EXPERIMENTS' },
+      { x: cx + 285, y: 675, num: '03', name: '揪杠杆', desc: '锁定核心决定变量', hud: 'STEP 03 · FIND THE LEVER' },
+      { x: cx - 285, y: 675, num: '04', name: '建系统', desc: '重组个人独门体系', hud: 'STEP 04 · BUILD YOUR SYSTEM' },
+      { x: cx - 435, y: 415, num: '05', name: '教出去', desc: '公开输出倒逼吃透', hud: 'STEP 05 · TEACH TO MASTER' },
+    ];
+
+    for (let i = 0; i < 5; i++) {
+      const st = slots[i];
+      const unlocked = inS21 || (activeIdx >= i);
+      const isCur = inS21 || (activeIdx === i);
+      const bw = isCur && !inS21 ? 284 : 254;
+      const bh = isCur && !inS21 ? 106 : 94;
+
+      // Radial spoke from flywheel ring to node
+      ctx.strokeStyle = isCur ? COL_GOLD : 'rgba(245, 166, 66, 0.22)';
+      ctx.lineWidth = isCur ? 2.2 : 1.2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(st.x, st.y); ctx.stroke();
+
+      ctx.save();
+      ctx.globalAlpha *= unlocked ? 1.0 : 0.28;
+      ctx.fillStyle = isCur ? '#1B150D' : '#12141A';
+      ctx.strokeStyle = isCur ? COL_GOLD : (unlocked ? 'rgba(245, 166, 66, 0.55)' : '#4B5563');
+      ctx.lineWidth = isCur ? 3.2 : 1.6;
+      ctx.fillRect(st.x - bw * 0.5, st.y - bh * 0.5, bw, bh);
+      ctx.strokeRect(st.x - bw * 0.5, st.y - bh * 0.5, bw, bh);
+      ctx.restore();
+
+      const a = unlocked ? 1.0 : 0.32;
+      txt(`${st.num} · ${st.name}`, st.x, st.y - 14, isCur && !inS21 ? 30 : 26, isCur ? COL_IVORY : COL_SILVER, { w: 700, glow: isCur ? 'rgba(245,166,66,0.28)' : null, glowBlur: 18, alpha: a });
+      txt(st.desc, st.x, st.y + 24, 17, isCur ? COL_GOLD : COL_SILVER, { sans: true, alpha: a });
+    }
+
+    // Center Hub Opaque Disc so spokes don't cross hub text!
+    ctx.fillStyle = '#0D0E12';
+    ctx.strokeStyle = inS21 ? COL_GOLD : 'rgba(245, 166, 66, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, 128, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    if (inS21) {
+      txt('ALL 5 ACTIVE', cx, cy - 16, 17, COL_GOLD, { mono: true, w: 700, ls: '3px' });
+      txt('高能动性飞轮', cx, cy + 18, 24, COL_IVORY, { w: 700 });
+      txt('工具迟早会报废，但愿景和能动性永远不会', W * 0.5, 816, 30, COL_GOLD, { w: 700, ls: '4px', glow: 'rgba(245,166,66,0.30)', glowBlur: 20 });
+    } else if (activeIdx >= 0) {
+      txt(slots[activeIdx].num, cx, cy - 22, 34, COL_GOLD, { mono: true, w: 700 });
+      txt(slots[activeIdx].name, cx, cy + 20, 28, COL_IVORY, { w: 700 });
+    } else {
+      txt('FUEL', cx, cy - 16, 16, COL_CRIM, { mono: true, w: 700, ls: '4px' });
+      txt('拿现状当燃料', cx, cy + 18, 22, COL_IVORY, { w: 700 });
+    }
+    drawCutFlash(age, 0.055, 0.22, '220,59,46');
+  }
+  // ── Phase D (0.48s Total Blackout -> S22 Closing Subject Manifesto!) ──
+  else {
+    ctx.fillStyle = COL_BLACK;
+    ctx.fillRect(0, 0, W, H);
+
+    // Pure audio+video vacuum blackout!
+    if (t < finSil[1]) {
+      ctx.restore();
+      return;
+    }
+
+    const q1 = easeOut(invLerp(s22.start - 0.02, s22.start + 0.65, t));
+    const q2 = easeOut(span(LINE_MAP, 'S22', 0.52, 0.88, t));
+
+    // Warm golden ambient light + subtle steering compass meridian rings behind punchline
+    const beam = ctx.createRadialGradient(W * 0.5, 455, 25, W * 0.5, 455, 650);
+    beam.addColorStop(0, `rgba(245, 166, 66, ${0.15 * q1})`);
+    beam.addColorStop(1, 'rgba(5, 6, 8, 0)');
+    ctx.fillStyle = beam;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.globalAlpha *= q2 * 0.20;
+    ctx.strokeStyle = COL_GOLD;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(W * 0.5, 470, 275, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W * 0.5, 470, 295, t * 0.15, t * 0.15 + Math.PI * 1.2); ctx.stroke();
+    ctx.restore();
+
+    txt('你是自己人生句子里的主语，', W * 0.5, 355, 62, COL_IVORY, { w: 700, ls: '6px', alpha: q1 });
+    txt('绝不当被动承受的宾语。', W * 0.5, 455, 62, COL_SILVER, { w: 600, ls: '6px', alpha: q1 });
+
+    // Golden accent rule
+    const lw = lerp(0, 420, q2);
+    ctx.fillStyle = COL_GOLD;
+    ctx.fillRect(W * 0.5 - lw * 0.5, 526, lw, 2);
+
+    txt('现在，把方向盘抢回来。', W * 0.5, 610, 84, COL_GOLD, { w: 700, ls: '10px', alpha: q2, glow: 'rgba(245,166,66,0.38)', glowBlur: 32 });
+  }
+
+  ctx.drawImage(GRAIN_LAYER, 0, 0);
+  drawVignette(0.56);
+  ctx.restore();
+}
+
+// =============================================================================
+// MASTER COMPOSITOR — Frame-Accurate Hard Cuts Locked to Silence Windows!
+// =============================================================================
+const DRAWERS = { 0: drawStage0, 1: drawStage1, 2: drawStage2, 3: drawStage3, 4: drawStage4 };
+
+window.renderFrame = function (t) {
+  ctx.fillStyle = COL_BLACK;
+  ctx.fillRect(0, 0, W, H);
+
+  // Pick exact active stage cleanly — zero muddy cross-dissolve bleeding over blackout silences!
+  let active = TL.stages[0];
+  for (const s of TL.stages) {
+    if (t >= s.start) active = s;
+  }
+  DRAWERS[active.stage](t);
+
+  // Smooth final fade to pure obsidian at very end (last 1.1s of piano resonance)
+  const gOut = 1.0 - easeInOut(invLerp(TL.total_duration - 1.1, TL.total_duration, t));
+  if (gOut < 0.998) {
+    ctx.fillStyle = `rgba(5, 6, 8, ${clamp(1 - gOut, 0, 1)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+};
+
+window.__ready = true;
+</script>
+</body>
+</html>

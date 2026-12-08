@@ -1,4 +1,4 @@
-// V6 Thin Canvas Engineering Kit — pure primitives, zero aesthetic lock-in.
+// V6.6 Thin Canvas Engineering Kit — pure primitives, zero aesthetic lock-in.
 (function (global) {
   function mulberry(seed) {
     let a = seed >>> 0;
@@ -27,6 +27,61 @@
   }
   function span(lineMap, id, r0, r1, t) {
     return invLerp(at(lineMap, id, r0), at(lineMap, id, r1), t);
+  }
+
+  // Editorial cut & impact primitives (V6.6 Chief-Editor helpers)
+  function inBlackout(tl, t) {
+    if (!tl) return false;
+    if (Array.isArray(tl.stages)) {
+      for (const s of tl.stages) {
+        if (s.slam_at > s.silence_start && t >= s.silence_start && t < s.slam_at) {
+          return true;
+        }
+      }
+    }
+    if (Array.isArray(tl.finale_silence) && tl.finale_silence.length === 2) {
+      if (t >= tl.finale_silence[0] && t < tl.finale_silence[1]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function activeStage(tl, t) {
+    const stages = (tl && tl.stages) || [];
+    let active = stages[0] || null;
+    for (const s of stages) {
+      if (t >= s.start) active = s;
+    }
+    return active;
+  }
+
+  function cutFlash(ctx, w, h, age, dur = 0.055, strength = 0.16, rgb = '255,250,244') {
+    if (age >= 0 && age < dur) {
+      ctx.save();
+      ctx.fillStyle = `rgba(${rgb}, ${(1 - age / dur) * strength})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+  }
+
+  function impactShake(age, dur = 0.15, ampX = 7, ampY = 4) {
+    if (age >= 0 && age < dur) {
+      const k = 1 - age / dur;
+      return [Math.sin(age * 110) * k * ampX, Math.cos(age * 95) * k * ampY];
+    }
+    return [0, 0];
+  }
+
+  function stepIndex(lineMap, id, bounds, t) {
+    const ln = lineMap[id];
+    if (!ln || !Array.isArray(bounds) || bounds.length === 0) return -1;
+    const frac = clamp((t - ln.start) / (ln.duration || 1e-6), 0, 1);
+    let idx = -1;
+    for (let i = 0; i < bounds.length; i++) {
+      if (frac >= bounds[i]) idx = i;
+    }
+    return idx;
   }
 
   const DEFAULT_FONTS = {
@@ -116,6 +171,7 @@
 
   global.Kit = {
     mulberry, clamp, lerp, invLerp, easeOut, easeInOut,
-    at, span, createTxt, checkOverlaps, motionBlur, bakeGrain,
+    at, span, inBlackout, activeStage, cutFlash, impactShake, stepIndex,
+    createTxt, checkOverlaps, motionBlur, bakeGrain,
   };
 })(window);

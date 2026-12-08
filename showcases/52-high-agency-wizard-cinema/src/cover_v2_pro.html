@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { overflow: hidden; background: #090A0D; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="./canvas-kit.js"></script>
+<script>
+// =============================================================================
+// 巫师财经级高张力封面（方案 1 · 16:9 + 9:16 2x Retina）
+// 深炭玄武岩底 + 一刀斩断的 LV.10 灰铁锁链 + 暖金能量裂变 + 3D 开放世界星图网格
+// =============================================================================
+const params = new URLSearchParams(location.search);
+const MODE = params.get('mode') || '16x9';
+const isWide = MODE === '16x9';
+const W = isWide ? 1920 : 1080;
+const H = isWide ? 1080 : 1920;
+
+const cv = document.getElementById('c');
+cv.width = W * 2;
+cv.height = H * 2;
+cv.style.width = W + 'px';
+cv.style.height = H + 'px';
+const ctx = cv.getContext('2d');
+ctx.scale(2, 2);
+
+const txt = Kit.createTxt(ctx);
+const rng = Kit.mulberry(5299);
+
+// 1. Dark Basalt Charcoal Backdrop + Restrained Crimson & Molten Gold Dual Aura
+ctx.fillStyle = '#090A0D';
+ctx.fillRect(0, 0, W, H);
+
+const gGold = ctx.createRadialGradient(W * 0.50, isWide ? H * 0.56 : H * 0.55, 20, W * 0.50, isWide ? H * 0.56 : H * 0.55, isWide ? 780 : 620);
+gGold.addColorStop(0.0, 'rgba(245, 166, 66, 0.24)');
+gGold.addColorStop(0.45, 'rgba(205, 58, 46, 0.10)');
+gGold.addColorStop(1.0, 'rgba(9, 10, 13, 0)');
+ctx.fillStyle = gGold;
+ctx.fillRect(0, 0, W, H);
+
+// 2. 3D Perspective Open-World Star-Grid Expanding Upward Behind the Snap
+function projStar(u, v) {
+  const spanX = isWide ? 1750 : 1180;
+  const x3 = (u - 0.5) * spanX;
+  const z3 = (v - 0.5) * 1120 + 1180;
+  const h = 0.45 * Math.sin(u * Math.PI * 2.5) * Math.cos(v * Math.PI * 2.0) - 0.35 * Math.exp(-((u - 0.5) ** 2 + (v - 0.5) ** 2) / 0.08);
+  const sc = 1120 / Math.max(200, z3);
+  return {
+    x: W * 0.5 + x3 * sc,
+    y: (isWide ? H * 0.62 : H * 0.58) + (-h * 115 + 210) * sc * 0.72 - (v - 0.5) * (isWide ? 190 : 240),
+  };
+}
+
+const NX = 42, NV = 28;
+for (let iv = 0; iv <= NV; iv++) {
+  const v = iv / NV;
+  ctx.beginPath();
+  for (let ix = 0; ix <= NX; ix++) {
+    const p = projStar(ix / NX, v);
+    if (ix === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+  }
+  const f = Math.sin(v * Math.PI);
+  ctx.strokeStyle = `rgba(218, 178, 114, ${(0.04 + f * 0.16).toFixed(3)})`;
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+}
+for (let ix = 0; ix <= NX; ix += 2) {
+  const u = ix / NX;
+  ctx.beginPath();
+  for (let iv = 0; iv <= NV; iv++) {
+    const p = projStar(u, iv / NV);
+    if (iv === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+  }
+  ctx.strokeStyle = `rgba(182, 194, 212, ${(0.04 + Math.sin(u * Math.PI) * 0.12).toFixed(3)})`;
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+}
+
+// 3. Severed Gray Iron Chain ("LV.10") Slashed Apart by a Crimson Blade Vector!
+const cx = W * 0.5;
+const cy = isWide ? H * 0.56 : H * 0.54;
+
+function drawChainHalf(dir) {
+  ctx.save();
+  ctx.translate(cx + dir * 48, cy + dir * 8);
+  ctx.rotate(dir * -0.14);
+  for (let k = 0; k < 5; k++) {
+    const lx = dir * (k * 64 + 14);
+    const ly = k * dir * 4;
+    ctx.strokeStyle = k === 0 ? 'rgba(229, 231, 235, 0.85)' : `rgba(148, 163, 184, ${0.65 - k * 0.11})`;
+    ctx.lineWidth = k % 2 === 0 ? 7.5 : 5.5;
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, 36, 15, k % 2 === 0 ? 0.08 : -0.12, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+drawChainHalf(-1);
+drawChainHalf(1);
+
+// Crimson diagonal slash cleaving the chain + Molten Gold Fracture Sparks!
+ctx.save();
+ctx.globalCompositeOperation = 'screen';
+const sg = ctx.createLinearGradient(cx - 190, cy + 165, cx + 190, cy - 165);
+sg.addColorStop(0.0, 'rgba(225, 56, 42, 0)');
+sg.addColorStop(0.32, 'rgba(239, 68, 68, 0.92)');
+sg.addColorStop(0.50, '#FFF8EE');
+sg.addColorStop(0.68, 'rgba(245, 166, 66, 0.92)');
+sg.addColorStop(1.0, 'rgba(245, 166, 66, 0)');
+ctx.strokeStyle = sg;
+ctx.lineWidth = 5.5;
+ctx.lineCap = 'round';
+ctx.beginPath();
+ctx.moveTo(cx - 190, cy + 165);
+ctx.lineTo(cx + 190, cy - 165);
+ctx.stroke();
+
+// Core fracture blast
+const fg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 130);
+fg.addColorStop(0, 'rgba(255, 250, 236, 0.95)');
+fg.addColorStop(0.28, 'rgba(245, 166, 66, 0.55)');
+fg.addColorStop(0.65, 'rgba(225, 56, 42, 0.18)');
+fg.addColorStop(1, 'rgba(0,0,0,0)');
+ctx.fillStyle = fg;
+ctx.beginPath(); ctx.arc(cx, cy, 130, 0, Math.PI * 2); ctx.fill();
+
+// Golden upward liberation particles & fracture sparks
+for (let i = 0; i < 64; i++) {
+  const ang = rng() * Math.PI * 2;
+  const dist = 14 + Math.pow(rng(), 1.4) * (isWide ? 360 : 280);
+  const px = cx + Math.cos(ang) * dist * 1.15;
+  const py = cy + Math.sin(ang) * dist * 0.72 - (rng() * 80);
+  const r = 1.2 + rng() * 3.4;
+  const dg = ctx.createRadialGradient(px, py, 0, px, py, r * 3);
+  dg.addColorStop(0, `rgba(255, 226, 158, ${0.4 + rng() * 0.55})`);
+  dg.addColorStop(1, 'rgba(245, 166, 66, 0)');
+  ctx.fillStyle = dg;
+  ctx.beginPath(); ctx.arc(px, py, r * 3, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
+
+txt('LV.10  UNLOCKED', cx, cy + (isWide ? 96 : 112), 18, '#EF4444', { mono: true, w: 600, ls: '6px', alpha: 0.85 });
+
+// 4. High-Impact Wizard Title Typography (Zero Boxes, Instant Feed Lock!)
+if (isWide) {
+  txt('把方向盘抢回来', W * 0.5, 235, 126, '#F4F1EA', { w: 700, ls: '12px', glow: 'rgba(245,166,66,0.22)', glowBlur: 32 });
+  txt('未来 10 年唯一不会作废的能力：高能动性', W * 0.5, 345, 34, '#F5B056', { sans: true, w: 600, ls: '6px' });
+  txt('DAN KOE 6.5M READS  ·  HIGH AGENCY', W * 0.5, 968, 20, '#8B929E', { mono: true, w: 500, ls: '5px' });
+} else {
+  txt('把方向盘', W * 0.5, 300, 124, '#F4F1EA', { w: 700, ls: '10px', glow: 'rgba(245,166,66,0.22)', glowBlur: 32 });
+  txt('抢回来', W * 0.5, 444, 134, '#F5B056', { w: 700, ls: '14px', glow: 'rgba(239,68,68,0.28)', glowBlur: 36 });
+  txt('未来 10 年唯一不会作废的能力', W * 0.5, 1495, 40, '#F4F1EA', { sans: true, w: 600, ls: '5px' });
+  txt('高能动性 · HIGH AGENCY', W * 0.5, 1568, 30, '#D98A4E', { sans: true, w: 500, ls: '6px' });
+  txt('DAN KOE 6.5M READS  ·  骁清FINN', W * 0.5, 1680, 20, '#8B929E', { mono: true, w: 500, ls: '4px' });
+}
+
+// 5. 35mm Film Grain & Darkroom Vignette
+ctx.drawImage(Kit.bakeGrain(W, H, 0.024, 5201), 0, 0);
+const vg = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.30, W * 0.5, H * 0.5, Math.max(W, H) * 0.74);
+vg.addColorStop(0, 'rgba(0,0,0,0)');
+vg.addColorStop(1, 'rgba(4, 5, 8, 0.62)');
+ctx.fillStyle = vg;
+ctx.fillRect(0, 0, W, H);
+
+window.__coverReady = true;
+</script>
+</body>
+</html>

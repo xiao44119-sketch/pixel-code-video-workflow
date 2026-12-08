@@ -34,6 +34,9 @@
    - **薄管道、不锁审美**：仅抽离可复用工程底座 `src/canvas-kit.js`（`Kit.at()` / `Kit.span()` 弹性配音同步、`Kit.createTxt()` 防阴影残影与文字重叠/越界自动检测、`Kit.motionBlur()` 6× 快门、`Kit.bakeGrain()` 静态胶片颗粒），每期视觉继续 100% 独立手写；
    - **完整 `BT.709` 色彩 + 自动减负**：`render.mjs` 显式写入 `scale=in_range=pc:out_range=tv,setparams=...bt709`，彻底解决全范围发灰偏色；混音后自动清理临时无声母版；
    - **剪映 60fps 自动识别 + [`v2`](https://github.com/agentnativeinc/v2) 画圈审片**：导出器自动探测母版 60fps 并写入时间线顶层；兼容 `v2` 目录布局，支持浏览器并排对比与画面画红圈批注闭环。
+6. **V6.6 真实原声三乐章配乐与总剪辑质检闭环（2026.12 升级）**
+   - **真实录音室配乐海选与多乐章混音**：新增 `scripts/bgm_scout.py`（本地/剪映曲库声学指纹排序、12s 试听切片与 4s RMS 能量画像）与 `scripts/mix_score.py`（按 `audio_plan.json` 声明式编排三乐章纯器乐 BGM、`-3.8dB @ 2.1kHz` 人声中频避让 EQ、平滑 RMS 侧链闪避、10 种物理 Foley 与 `-∞ dB` 黑屏真空断音，校准至 `-14 LUFS` 并导出试听样本）；
+   - **总剪辑快剪原语与三道硬质检**：`canvas-kit.js` 新增 `Kit.inBlackout()` / `Kit.activeStage()` / `Kit.cutFlash()` / `Kit.impactShake()` / `Kit.stepIndex()` 帧级硬切原语；统一 `scripts/test_shots.mjs` 自动执行 Clean Feed `Y<865` 碰撞检查、黑屏像素亮度 `meanLuma<=12` 门禁与 `>9s` 长镜头节奏审计（标杆成片见 [`showcases/52-high-agency-wizard-cinema`](showcases/52-high-agency-wizard-cinema)）。
 
 ---
 
@@ -50,6 +53,10 @@
 | ![Coffee Chat 3D 封面](showcases/50-coffee-chat-deeptalk-science/cover_16x9_v2_pro.jpg) | ![脑间同步与弱连接](showcases/50-coffee-chat-deeptalk-science/shots/05_st4_deeptalk.jpg) |
 | **弱连接力量拓扑（Granovetter, 1973）** | **3D 认知地形等高线 × 双向校准** |
 | ![弱连接金桥](showcases/50-coffee-chat-deeptalk-science/shots/03_st2_weaktie.jpg) | ![认知地图双向校准](showcases/50-coffee-chat-deeptalk-science/shots/06_st5_map.jpg) |
+| **第 52 期 巫师财经风《高能动性》斩断铁链封面** | **冷启动 4 连拍 + 透明叠暗「作废」红章（38.1MB / 60fps）** |
+| ![高能动性斩链封面](showcases/52-high-agency-wizard-cinema/cover_16x9.jpg) | ![冷启动作废红章](showcases/52-high-agency-wizard-cinema/shots/01_s01_stamp.jpg) |
+| **AI 聚光灯：语境 × 愿景（三乐章配乐 + 帧级硬切）** | **黑金五步高能动性飞轮（口播弹性聚光推进）** |
+| ![语境与愿景聚光灯](showcases/52-high-agency-wizard-cinema/shots/12_s11_spotlight.jpg) | ![五步高能动性飞轮](showcases/52-high-agency-wizard-cinema/shots/20_s20_flywheel_step3.jpg) |
 
 ---
 
@@ -93,7 +100,8 @@ pixel-code-video-workflow/
 │   ├── MEMORY_HANDOVER_GREEK_MYTH_SERIES.md
 │   └── MEMORY_HANDOVER_HUNT_SERIES.md
 ├── showcases/
-│   ├── 50-coffee-chat-deeptalk-science/ # 🆕 午后咖啡馆实景 × 弱连接/暗知识/Deep Talk 脑间同步 (60fps)
+│   ├── 52-high-agency-wizard-cinema/   # 🆕 巫师财经风《高能动性》v2 终审版 (三乐章真实配乐 + 60fps BT.709)
+│   ├── 50-coffee-chat-deeptalk-science/ # 午后咖啡馆实景 × 弱连接/暗知识/Deep Talk 脑间同步 (60fps)
 │   ├── 49-snowboard-edge-catch-physics/ # 阿尔卑斯单板物理模拟 + 真3D网感双封面 (60fps)
 │   ├── 48-v5-fast-cut-scissors/         # V5 巫师财经级 26s/12镜高能快剪样片 (60fps)
 │   ├── 47-high-cognition-low-income-v4/ # V4 194s 全片18幕 AE 电影版 (60fps)
@@ -101,7 +109,7 @@ pixel-code-video-workflow/
 │   ├── 18-boomerang/                    # 黑曜石哲学：回旋镖
 │   └── 01-dark-finance/                 # 暗黑像素财经：钱起源于一种共识
 ├── templates/
-│   ├── v6-thin-pipeline/                # 🆕 V6.5 轻底座新片模板（BT.709 60fps + 弹性同步 + v2 兼容）
+│   ├── v6-thin-pipeline/                # 🆕 V6.6 轻底座新片模板（三乐章配乐 + 总剪辑质检 + BT.709 60fps + v2）
 │   └── storyboard-engine/               # HyperFrames 故事板引擎脚手架
 └── scripts/                             # 通用无头渲染与快照脚本
 ```
@@ -124,8 +132,11 @@ node showcases/49-snowboard-edge-catch-physics/render_covers_v2.mjs
 node showcases/49-snowboard-edge-catch-physics/render.mjs
 python3 showcases/49-snowboard-edge-catch-physics/export_draft.py
 
-# 5. 使用 V6.5 轻底座开新片（兼容 v2 版本与浏览器画圈审片）
-cp -R templates/v6-thin-pipeline ./51-my-next-video && cd ./51-my-next-video && v2 init
+# 5. 使用 V6.6 轻底座开新片（真实配乐海选 → 多乐章母带 → 总剪辑质检 → v2 审片 → 剪映 60fps）
+cp -R templates/v6-thin-pipeline ./53-my-next-video && cd ./53-my-next-video && v2 init
+python3 scripts/bgm_scout.py --top 10 --slice 4
+python3 scripts/mix_score.py --audition
+node scripts/test_shots.mjs --strict
 ```
 
 ---
